@@ -20,6 +20,13 @@ export default function App() {
   const [creating, setCreating] = useState(false);
   const [confirmLogout, setConfirmLogout] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [groupMenu, setGroupMenu] = useState("");
+  const [groupAction, setGroupAction] = useState("");
+  const [groupTarget, setGroupTarget] = useState("");
+  const [loginName, setLoginName] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [nextGroupName, setNextGroupName] = useState("");
+  const [erasing, setErasing] = useState(false);
 
   useEffect(() => {
     if (!getToken()) {
@@ -70,6 +77,90 @@ export default function App() {
     }
   }
 
+  function closeGroupAction() {
+    if (creating && !erasing) return;
+    setGroupAction("");
+    setGroupTarget("");
+    setLoginName("");
+    setLoginPassword("");
+    setNextGroupName("");
+    setGroupError("");
+  }
+
+  async function continueDelete() {
+    if (!loginName.trim() || !loginPassword) {
+      setGroupError("Enter the username and password.");
+      return;
+    }
+    setCreating(true);
+    setGroupError("");
+    try {
+      setErasing(true);
+      setGroupAction("");
+      await new Promise((resolve) => window.setTimeout(resolve, 3000));
+      await api("/api/groups/", {
+        method: "DELETE",
+        body: { name: groupTarget, username: loginName.trim(), password: loginPassword },
+      });
+      const remaining = groups.filter((item) => item !== groupTarget);
+      setGroups(remaining);
+      if (group === groupTarget) chooseGroup(remaining[0] || "KABOOM77");
+      setGroupAction("");
+      setGroupTarget("");
+      setLoginName("");
+      setLoginPassword("");
+      setGroupError("");
+    } catch (err) {
+      setErasing(false);
+      setGroupAction("delete-auth");
+      setGroupError(err.message);
+    } finally {
+      setCreating(false);
+      setErasing(false);
+    }
+  }
+
+  async function openRename() {
+    if (!loginName.trim() || !loginPassword) {
+      setGroupError("Enter the username and password.");
+      return;
+    }
+    setCreating(true);
+    setGroupError("");
+    try {
+      await api("/api/groups/", {
+        method: "PATCH",
+        body: { name: groupTarget, new_name: groupTarget, username: loginName.trim(), password: loginPassword },
+      });
+      setNextGroupName(groupTarget);
+      setGroupAction("edit-name");
+    } catch (err) {
+      setGroupError(err.message);
+    } finally {
+      setCreating(false);
+    }
+  }
+
+  async function saveGroupName() {
+    const newName = nextGroupName.trim();
+    if (!newName) return;
+    setCreating(true);
+    setGroupError("");
+    try {
+      const saved = await api("/api/groups/", {
+        method: "PATCH",
+        body: { name: groupTarget, new_name: newName, username: loginName.trim(), password: loginPassword },
+      });
+      setGroups((current) => current.map((item) => (item === groupTarget ? saved.code : item)));
+      if (group === groupTarget) chooseGroup(saved.code);
+      closeGroupAction();
+    } catch (err) {
+      setGroupError(err.message);
+    } finally {
+      setCreating(false);
+    }
+  }
+
   async function logout() {
     setLoggingOut(true);
     try {
@@ -100,14 +191,24 @@ export default function App() {
           </button>
           <div className="group-switch" role="group" aria-label="Groups">
             {groups.map((code) => (
-              <button
-                key={code}
-                type="button"
-                className={code === group ? "is-selected" : ""}
-                onClick={() => chooseGroup(code)}
-              >
-                {code}
-              </button>
+              <span key={code} className={code === group ? "group-chip is-selected" : "group-chip"}>
+                <button type="button" onClick={() => chooseGroup(code)}>{code}</button>
+                <button
+                  type="button"
+                  className="group-more"
+                  aria-label={`Actions for ${code}`}
+                  aria-expanded={groupMenu === code}
+                  onClick={() => setGroupMenu((current) => (current === code ? "" : code))}
+                >
+                  ···
+                </button>
+                {groupMenu === code && (
+                  <div className="group-menu" role="menu">
+                    <button type="button" onClick={() => { setGroupTarget(code); setGroupError(""); setGroupAction("delete-ask"); setGroupMenu(""); }}>Delete Group</button>
+                    <button type="button" onClick={() => { setGroupTarget(code); setGroupError(""); setLoginName(""); setLoginPassword(""); setGroupAction("edit-auth"); setGroupMenu(""); }}>Edit Group Name</button>
+                  </div>
+                )}
+              </span>
             ))}
             <button type="button" className="group-add" aria-label="Add group" onClick={() => { setGroupError(""); setAddStep("ask"); }}>+</button>
           </div>
@@ -184,6 +285,49 @@ export default function App() {
           onCreate={createGroup}
         />
       )}
+      {groupAction === "delete-ask" && (
+        <LogoutConfirm
+          busy={false}
+          title="Do you really want to delete this Group? It will delete all the relevant data related to this group!"
+          yesLabel="YES"
+          noLabel="NO"
+          onYes={() => { setLoginName(""); setLoginPassword(""); setGroupError(""); setGroupAction("delete-auth"); }}
+          onNo={closeGroupAction}
+        />
+      )}
+      {(groupAction === "delete-auth" || groupAction === "edit-auth") && (
+        <CredentialDialog
+          title={groupAction === "delete-auth" ? `Enter login credentials to delete ${groupTarget}` : `Enter login credentials to edit ${groupTarget}`}
+          username={loginName}
+          password={loginPassword}
+          error={groupError}
+          busy={creating}
+          confirmLabel={groupAction === "delete-auth" ? "Continue to Delete" : "Edit Group Name"}
+          cancelLabel={groupAction === "delete-auth" ? "Cancel Deletion" : "Cancel"}
+          onUsername={setLoginName}
+          onPassword={setLoginPassword}
+          onCancel={closeGroupAction}
+          onConfirm={groupAction === "delete-auth" ? continueDelete : openRename}
+        />
+      )}
+      {groupAction === "edit-name" && (
+        <GroupNameDialog
+          title="Edit Group Name"
+          name={nextGroupName}
+          error={groupError}
+          busy={creating}
+          saveLabel="SAVE NAME"
+          onChange={setNextGroupName}
+          onCancel={closeGroupAction}
+          onCreate={saveGroupName}
+        />
+      )}
+      {erasing && (
+        <div className="erase-screen" role="status" aria-live="polite">
+          <div className="tally-spinner" />
+          <p>Erasing the Group {groupTarget} and its data from the system</p>
+        </div>
+      )}
       {confirmLogout && (
         <LogoutConfirm busy={loggingOut} onYes={logout} onNo={() => setConfirmLogout(false)} />
       )}
@@ -224,12 +368,36 @@ function LogoutConfirm({ busy, title = "Are you sure to log out", yesLabel = "Ye
   );
 }
 
-function GroupNameDialog({ name, error, busy, onChange, onCancel, onCreate }) {
+function CredentialDialog({ title, username, password, error, busy, confirmLabel, cancelLabel, onUsername, onPassword, onCancel, onConfirm }) {
   useEffect(() => lockPageScroll(), []);
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
       <div className="modal logout-dialog" role="dialog" aria-modal="true">
-        <h2>Enter the Group Name</h2>
+        <h2>{title}</h2>
+        <label className="group-name-field">
+          Username
+          <input value={username} onChange={(event) => onUsername(event.target.value)} autoComplete="username" autoFocus />
+        </label>
+        <label className="group-name-field">
+          Password
+          <input type="password" value={password} onChange={(event) => onPassword(event.target.value)} autoComplete="current-password" />
+        </label>
+        {error && <p className="sheet-url-note is-error">{error}</p>}
+        <div className="logout-actions">
+          <button type="button" className="modal-close" onClick={onCancel} disabled={busy}>{cancelLabel}</button>
+          <button type="button" className="logout-yes" onClick={onConfirm} disabled={busy}>{confirmLabel}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function GroupNameDialog({ name, error, busy, onChange, onCancel, onCreate, title = "Enter the Group Name", saveLabel = "Create Group" }) {
+  useEffect(() => lockPageScroll(), []);
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
+      <div className="modal logout-dialog" role="dialog" aria-modal="true">
+        <h2>{title}</h2>
         <label className="group-name-field">
           Group name
           <input value={name} onChange={(event) => onChange(event.target.value)} autoFocus />
@@ -238,7 +406,7 @@ function GroupNameDialog({ name, error, busy, onChange, onCancel, onCreate }) {
         <div className="logout-actions">
           <button type="button" className="modal-close" onClick={onCancel} disabled={busy}>Cancel</button>
           <button type="button" className="logout-yes" onClick={onCreate} disabled={busy || !name.trim()}>
-            {busy ? "Creating…" : "Create Group"}
+            {busy ? "Saving…" : saveLabel}
           </button>
         </div>
       </div>

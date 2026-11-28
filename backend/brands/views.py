@@ -37,6 +37,17 @@ from brands.services import (
 )
 
 
+def _require_login(request):
+    from django.contrib.auth import authenticate
+
+    username = str(request.data.get("username") or "").strip()
+    password = str(request.data.get("password") or "")
+    user = authenticate(request, username=username, password=password)
+    if user is None or not user.is_active:
+        return Response({"detail": "Username or password is incorrect."}, status=400)
+    return None
+
+
 def _chosen_group(request, body: bool = False) -> str:
     source = request.data if body else request.query_params
     return str(source.get("group") or "KABOOM77").strip() or "KABOOM77"
@@ -806,7 +817,8 @@ class GroupListView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        GroupSetting.objects.get_or_create(code="KABOOM77")
+        if not GroupSetting.objects.exists():
+            GroupSetting.objects.create(code="KABOOM77")
         codes = list(GroupSetting.objects.order_by("code").values_list("code", flat=True))
         codes.sort(key=lambda code: (code != "KABOOM77", code.casefold()))
         return Response({"groups": codes})
@@ -823,6 +835,44 @@ class GroupListView(APIView):
         from brands.sheets import ensure_sheet_slots
         ensure_sheet_slots(name)
         return Response({"code": name})
+
+    def patch(self, request):
+        denied = _require_login(request)
+        if denied is not None:
+            return denied
+        current = " ".join(str(request.data.get("name") or "").split())
+        new_name = " ".join(str(request.data.get("new_name") or "").split())
+        if not current or not GroupSetting.objects.filter(code=current).exists():
+            return Response({"detail": "Choose a group that exists."}, status=400)
+        if not new_name:
+            return Response({"detail": "Enter a group name."}, status=400)
+        if len(new_name) > 32:
+            return Response({"detail": "Use a group name of 32 characters or less."}, status=400)
+        if new_name.casefold() != current.casefold() and GroupSetting.objects.filter(code__iexact=new_name).exists():
+            return Response({"detail": "That group already exists."}, status=400)
+        from django.db import transaction
+        with transaction.atomic():
+            GroupSetting.objects.filter(code=current).update(code=new_name)
+            Brand.objects.filter(group=current).update(group=new_name)
+            GoogleSheetSetting.objects.filter(group=current).update(group=new_name)
+        return Response({"code": new_name})
+
+    def delete(self, request):
+        denied = _require_login(request)
+        if denied is not None:
+            return denied
+        name = " ".join(str(request.data.get("name") or "").split())
+        setting = GroupSetting.objects.filter(code=name).first()
+        if setting is None:
+            return Response({"detail": "Choose a group that exists."}, status=404)
+        if GroupSetting.objects.count() <= 1:
+            return Response({"detail": "Keep at least one group. Create another group before deleting this one."}, status=400)
+        from django.db import transaction
+        with transaction.atomic():
+            Brand.objects.filter(group=name).delete()
+            GoogleSheetSetting.objects.filter(group=name).delete()
+            setting.delete()
+        return Response({"ok": True})
 
 
 class SystemSettingsView(APIView):

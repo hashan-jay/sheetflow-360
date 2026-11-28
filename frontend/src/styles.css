@@ -533,6 +533,49 @@ button {
 
 .brand-lockup { display: flex; align-items: center; gap: 16px; }
 .group-switch { display: flex; align-items: center; gap: 6px; }
+.group-chip { position: relative; display: inline-flex; align-items: center; border: 1px solid rgba(255,255,255,0.2); border-radius: 999px; }
+.group-chip.is-selected { background: #fff; }
+.group-chip button { border: 0; background: transparent; color: #fff; }
+.group-chip.is-selected button { color: #0f172a; }
+.group-more { width: 28px; padding: 0 8px 0 0; letter-spacing: 1px; }
+.group-menu {
+  position: absolute;
+  top: 38px;
+  right: 0;
+  z-index: 20;
+  min-width: 160px;
+  padding: 6px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+}
+.group-switch .group-menu button {
+  display: block;
+  width: 100%;
+  height: auto;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #0f172a;
+  text-align: left;
+  font-weight: 700;
+}
+.group-menu button:hover { background: #f1f5f9; }
+.erase-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  background: rgba(8, 20, 16, 0.82);
+  color: #fff;
+  font-size: 20px;
+  font-weight: 750;
+}
 .group-switch button, .group-add {
   height: 32px;
   border: 1px solid rgba(255,255,255,0.2);
