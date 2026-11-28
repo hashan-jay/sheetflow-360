@@ -171,12 +171,15 @@ export default function Dashboard({ group = "KABOOM77" }) {
     setSheetNoteOk(false);
     try {
       const result = await api("/api/banks/tally/", { method: "POST", body: { date } });
-      setSheetNote(result.detail || "Tallied completed deposits and withdrawals with the current system banks.");
+      const text = result.detail || "Tallied completed deposits and withdrawals with the current system banks.";
+      setSheetNote(text);
       setSheetNoteOk(true);
+      pushStatusNotice(text, true);
       revision.current = "";
     } catch (err) {
       setSheetNote(err.message);
       setSheetNoteOk(false);
+      pushStatusNotice(err.message, false);
     } finally {
       setTallying(false);
     }
@@ -266,6 +269,24 @@ export default function Dashboard({ group = "KABOOM77" }) {
     const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
     if (nearBottom) box.scrollTop = box.scrollHeight;
   }, [statusLog]);
+
+  function pushStatusNotice(text, ok) {
+    const at = new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Australia/Sydney",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).format(new Date());
+    const line = { key: `notice:${Date.now()}:${text}`, at, text, level: ok ? "info" : "error" };
+    setStatusLogs((current) => ({
+      ...current,
+      [statusKey]: [...(current[statusKey] || []), line].slice(-200),
+    }));
+  }
 
   function selectWidget(key, nextStatus, nextType) {
     if (focus === key) {
@@ -387,11 +408,6 @@ export default function Dashboard({ group = "KABOOM77" }) {
       </p>
       {error && <p className="form-error">{error}</p>}
     </div>
-    {sheetNote && (
-      <p className={sheetNoteOk ? "sheet-url-note is-ok" : "sheet-url-note is-error"} role="status">
-        {sheetNote}
-      </p>
-    )}
     {tallying && (
       <div className="tally-overlay" role="status" aria-live="polite">
         <div className="tally-card">
