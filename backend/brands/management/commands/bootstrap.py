@@ -19,8 +19,13 @@ class Command(BaseCommand):
         if password and not User.objects.filter(username=username).exists():
             User.objects.create_superuser(username=username, password=password, email="")
             self.stdout.write(f"Created admin user {username}")
-        elif User.objects.filter(username=username).exists():
-            self.stdout.write(f"Admin user {username} already exists")
+        elif password and User.objects.filter(username=username).exists():
+            user = User.objects.get(username=username)
+            user.set_password(password)
+            user.is_staff = True
+            user.is_superuser = True
+            user.save(update_fields=["password", "is_staff", "is_superuser"])
+            self.stdout.write(f"Updated admin password for {username}")
         else:
             self.stdout.write("ADMIN_PASSWORD is empty, so no admin user was created")
 
