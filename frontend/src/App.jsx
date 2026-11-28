@@ -197,8 +197,8 @@ export default function App() {
       <header className="topbar">
         <div className="brand-lockup">
           <button type="button" className="brand-home" onClick={() => setPage("dashboard")}>
-            <h1>{group}</h1>
-            <p>Live deposits and withdrawals for {group}.</p>
+            <h1>Sheetflow 360</h1>
+            <p>Live deposits and withdrawals.</p>
           </button>
           <div className="group-switch" role="group" aria-label="Groups">
             {groups.map((code) => (
