@@ -122,16 +122,19 @@ export default function GoogleSheets({ group = "KABOOM77", onLog, statusLog = []
     api(`/api/google-sheet/?group=${encodeURIComponent(group)}`)
       .then((sheet) => {
         setSheets(sheetsFromStatus(sheet));
-        setSheetNote(sheet.last_error || "");
-        setSheetNoteOk(!sheet.last_error);
+        const initialError = sheet.last_error || "";
+        setSheetNote(initialError);
+        setSheetNoteOk(!initialError);
+        if (initialError) onLog?.({ text: initialError, level: "error", event: true });
       })
       .catch(() => {});
   }, [group]);
 
-  useEffect(() => {
-    if (!sheetNote || !onLog) return;
-    onLog({ text: sheetNote, level: sheetNoteOk ? "info" : "error", key: `sheet-note:${sheetNote}` });
-  }, [sheetNote, sheetNoteOk, onLog]);
+  function note(text, ok) {
+    setSheetNote(text);
+    setSheetNoteOk(ok);
+    if (text) onLog?.({ text, level: ok ? "info" : "error", event: true });
+  }
 
   function updateSheetRow(slot, field, value) {
     setSheets((current) => current.map((item) => (item.slot === slot ? { ...item, [field]: value.replace(/[^\d]/g, "") } : item)));
@@ -157,11 +160,9 @@ export default function GoogleSheets({ group = "KABOOM77", onLog, statusLog = []
       });
       setSheets(sheetsFromStatus(saved));
       const savedSheet = (saved.sheets || []).find((item) => item.slot === slot) || saved;
-      setSheetNote(`Saved Google Sheet ${slot}. Deposits use rows ${savedSheet.deposit_start_row}–${savedSheet.deposit_end_row || Number(savedSheet.withdraw_start_row) - 1}. Withdrawals start at row ${savedSheet.withdraw_start_row}.`);
-      setSheetNoteOk(true);
+      note(`Saved Google Sheet ${slot}. Deposits use rows ${savedSheet.deposit_start_row}–${savedSheet.deposit_end_row || Number(savedSheet.withdraw_start_row) - 1}. Withdrawals start at row ${savedSheet.withdraw_start_row}.`, true);
     } catch (err) {
-      setSheetNote(err.message);
-      setSheetNoteOk(false);
+      note(err.message, false);
     } finally {
       setRowsBusy(0);
     }
@@ -173,11 +174,9 @@ export default function GoogleSheets({ group = "KABOOM77", onLog, statusLog = []
     setSheetNoteOk(false);
     try {
       const result = await api("/api/google-sheet/sync/", { method: "POST", body: { date, slot, group } });
-      setSheetNote(result.detail || `Google Sheet ${slot} sync finished.`);
-      setSheetNoteOk(Boolean(result.ok));
+      note(result.detail || `Google Sheet ${slot} sync finished.`, Boolean(result.ok));
     } catch (err) {
-      setSheetNote(err.message);
-      setSheetNoteOk(false);
+      note(err.message, false);
     } finally {
       setSheetSyncing(0);
     }
@@ -190,13 +189,11 @@ export default function GoogleSheets({ group = "KABOOM77", onLog, statusLog = []
     try {
       const saved = await api("/api/google-sheet/auto-sync/", { method: "POST", body: { slot, auto_sync: enabled, group } });
       setSheets(sheetsFromStatus(saved));
-      setSheetNote(enabled
+      note(enabled
         ? `Google Sheet ${slot} Auto Sync is on. New transactions are written as they arrive.`
-        : `Google Sheet ${slot} Auto Sync is off. Use Sync with Google Sheet to send transactions.`);
-      setSheetNoteOk(true);
+        : `Google Sheet ${slot} Auto Sync is off. Use Sync with Google Sheet to send transactions.`, true);
     } catch (err) {
-      setSheetNote(err.message);
-      setSheetNoteOk(false);
+      note(err.message, false);
     } finally {
       setSheetAuto(0);
     }
@@ -213,13 +210,11 @@ export default function GoogleSheets({ group = "KABOOM77", onLog, statusLog = []
     try {
       const saved = await api("/api/google-sheet/writes/", { method: "POST", body });
       setSheets(sheetsFromStatus(saved));
-      setSheetNote(enabled
+      note(enabled
         ? `${label} on Google Sheet ${slot} will be written again.`
-        : `${label} on Google Sheet ${slot} are disabled. No new ${label.toLowerCase()} will be written to that sheet.`);
-      setSheetNoteOk(true);
+        : `${label} on Google Sheet ${slot} are disabled. No new ${label.toLowerCase()} will be written to that sheet.`, true);
     } catch (err) {
-      setSheetNote(err.message);
-      setSheetNoteOk(false);
+      note(err.message, false);
     } finally {
       setSheetWrites("");
     }
@@ -232,11 +227,9 @@ export default function GoogleSheets({ group = "KABOOM77", onLog, statusLog = []
     try {
       const saved = await api("/api/google-sheet/block/", { method: "POST", body: { slot, blocked, group } });
       setSheets(sheetsFromStatus(saved));
-      setSheetNote(blocked ? `Google Sheet ${slot} is blocked. Writing is paused.` : `Google Sheet ${slot} is unblocked. Writing is live again.`);
-      setSheetNoteOk(true);
+      note(blocked ? `Google Sheet ${slot} is blocked. Writing is paused.` : `Google Sheet ${slot} is unblocked. Writing is live again.`, true);
     } catch (err) {
-      setSheetNote(err.message);
-      setSheetNoteOk(false);
+      note(err.message, false);
     } finally {
       setSheetBlocking(0);
     }
@@ -249,12 +242,10 @@ export default function GoogleSheets({ group = "KABOOM77", onLog, statusLog = []
     try {
       const saved = await api("/api/google-sheet/clear/", { method: "POST", body: { slot, group } });
       setSheets(sheetsFromStatus(saved));
-      setSheetNote(`Google Sheet ${slot} link was cleared. Paste a new link and save it.`);
-      setSheetNoteOk(true);
+      note(`Google Sheet ${slot} link was cleared. Paste a new link and save it.`, true);
       setConfirmClear(0);
     } catch (err) {
-      setSheetNote(err.message);
-      setSheetNoteOk(false);
+      note(err.message, false);
     } finally {
       setSheetClearing(0);
     }
@@ -278,18 +269,14 @@ export default function GoogleSheets({ group = "KABOOM77", onLog, statusLog = []
       setSheets(sheetsFromStatus(saved));
       const savedSheet = (saved.sheets || []).find((item) => item.slot === slot);
       if (savedSheet?.last_error) {
-        setSheetNote(savedSheet.last_error);
-        setSheetNoteOk(false);
+        note(savedSheet.last_error, false);
       } else if (saved.written_now) {
-        setSheetNote(`Wrote ${saved.written_now} rows.`);
-        setSheetNoteOk(true);
+        note(`Wrote ${saved.written_now} rows.`, true);
       } else {
-        setSheetNote(`Saved Google Sheet ${slot}. Completed deposits and withdrawals for each date go on that day's numbered tab.`);
-        setSheetNoteOk(true);
+        note(`Saved Google Sheet ${slot}. Completed deposits and withdrawals for each date go on that day's numbered tab.`, true);
       }
     } catch (err) {
-      setSheetNote(err.message);
-      setSheetNoteOk(false);
+      note(err.message, false);
     } finally {
       setSheetBusy(0);
     }

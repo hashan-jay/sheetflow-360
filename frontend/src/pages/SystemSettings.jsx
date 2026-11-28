@@ -19,24 +19,31 @@ export default function SystemSettings({ group = "KABOOM77" }) {
   const statusBox = useRef(null);
 
   function addLog(entry) {
-    if (!entry?.text || statusSeen.current.has(entry.key || entry.text)) return;
-    statusSeen.current.add(entry.key || entry.text);
-    const at = entry.at || new Date().toLocaleString("sv-SE").replace("T", " ");
-    setStatusLog((current) => [...current, { ...entry, at }].slice(-200));
+    if (!entry?.text) return;
+    const at = entry.at || new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Australia/Sydney",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      hour12: false,
+    }).format(new Date());
+    if (entry.event) {
+      setStatusLog((current) => [...current, { ...entry, key: `event:${Date.now()}:${entry.text}`, at }].slice(-200));
+      return;
+    }
+    const key = entry.key || entry.text;
+    if (statusSeen.current.has(key)) return;
+    statusSeen.current.add(key);
+    setStatusLog((current) => [...current, { ...entry, key, at }].slice(-200));
   }
 
   useEffect(() => {
     statusSeen.current = new Set();
     setStatusLog([]);
   }, [group]);
-
-  useEffect(() => {
-    if (error) addLog({ key: `settings-error:${error}`, text: error, level: "error" });
-  }, [error]);
-
-  useEffect(() => {
-    if (message) addLog({ key: `settings-ok:${message}`, text: message, level: "info" });
-  }, [message]);
 
   useEffect(() => {
     let stopped = false;
@@ -72,7 +79,10 @@ export default function SystemSettings({ group = "KABOOM77" }) {
           if (!stopped) setGroups(body.groups || []);
         })
         .catch((err) => {
-          if (!stopped) setError(err.message);
+          if (!stopped) {
+            setError(err.message);
+            addLog({ text: err.message, level: "error", event: true });
+          }
         });
     }
     load();
@@ -123,9 +133,12 @@ export default function SystemSettings({ group = "KABOOM77" }) {
       });
       setGroups((current) => current.map((group) => (group.code === code ? saved : group)));
       setDrafts((current) => ({ ...current, [code]: { ...EMPTY_BRAND } }));
-      setMessage(`${code} settings were saved.`);
+      const text = `${code} settings were saved.`;
+      setMessage(text);
+      addLog({ text, level: "info", event: true });
     } catch (err) {
       setError(err.message);
+      addLog({ text: err.message, level: "error", event: true });
     } finally {
       setBusy("");
     }
@@ -147,8 +160,10 @@ export default function SystemSettings({ group = "KABOOM77" }) {
       setGroups((current) => current.map((group) => (group.code === editing.group ? saved : group)));
       setEditing(null);
       setMessage("API key was updated.");
+      addLog({ text: "API key was updated.", level: "info", event: true });
     } catch (err) {
       setError(err.message);
+      addLog({ text: err.message, level: "error", event: true });
     } finally {
       setBusy("");
     }
@@ -165,8 +180,12 @@ export default function SystemSettings({ group = "KABOOM77" }) {
       });
       setGroups((current) => current.map((item) => (item.code === code ? saved : item)));
       setFiles((current) => ({ ...current, [code]: saved.credentials_file || "" }));
+      const text = `Saved the JSON file name for ${code}.`;
+      setMessage(text);
+      addLog({ text, level: "info", event: true });
     } catch (err) {
       setError(err.message);
+      addLog({ text: err.message, level: "error", event: true });
     } finally {
       setBusy("");
     }
@@ -185,8 +204,10 @@ export default function SystemSettings({ group = "KABOOM77" }) {
       setGroups((current) => current.map((group) => (group.code === removing.group ? saved : group)));
       setRemoving(null);
       setMessage("API key was deleted.");
+      addLog({ text: "API key was deleted.", level: "info", event: true });
     } catch (err) {
       setError(err.message);
+      addLog({ text: err.message, level: "error", event: true });
       setRemoving(null);
     } finally {
       setBusy("");
