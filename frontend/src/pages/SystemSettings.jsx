@@ -268,7 +268,7 @@ export default function SystemSettings({ group = "KABOOM77" }) {
           ) : (
             <section key={item.code} className="settings-group is-collapsed">
               <header>
-                <h3>{item.code}</h3>
+                <h3>Critical Settings</h3>
                 <span>Locked</span>
               </header>
               <p>API keys and the Google service account stay hidden until an admin opens this section.</p>
@@ -285,7 +285,7 @@ export default function SystemSettings({ group = "KABOOM77" }) {
       </div>
       {unlock && (
         <KeyDialog
-          title={`Enter admin credentials to open ${unlock}`}
+          title="Enter admin credentials to open Critical Settings"
           busy={unlockBusy}
           onCancel={() => { if (!unlockBusy) { setUnlock(""); setAdminPassword(""); } }}
           saveLabel="Open"
@@ -349,7 +349,7 @@ function GroupCard({ group, email, draft, busy, onEmail, onDraft, onSave, onSave
   return (
     <section className="settings-group">
       <header>
-        <h3>{group.code}</h3>
+        <h3>Critical Settings</h3>
         <span>{group.live ? "Live group" : "Saved only, not writing yet"}</span>
       </header>
       <label>
