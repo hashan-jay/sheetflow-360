@@ -272,7 +272,6 @@ export default function SystemSettings({ group = "KABOOM77" }) {
                   <h3>Critical Settings</h3>
                   <span>Locked</span>
                 </header>
-                <p>API keys and the Google service account stay hidden until an admin opens this section.</p>
               </div>
               <button
                 type="button"
