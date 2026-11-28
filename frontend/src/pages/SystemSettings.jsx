@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { lockPageScroll } from "./Dashboard";
+import GoogleSheets from "./GoogleSheets";
 
 const EMPTY_BRAND = { name: "", domain: "", access_id: "", merchant_id: "", token: "" };
 
@@ -148,9 +149,10 @@ export default function SystemSettings({ group = "KABOOM77" }) {
       <header className="users-head">
         <div>
           <h2>System Settings</h2>
-          <p>Google account and brand API keys for {group}.</p>
+          <p>Google Sheets, Google account, and brand API keys for {group}.</p>
         </div>
       </header>
+      <GoogleSheets group={group} />
       {error && <p className="sheet-url-note is-error">{error}</p>}
       {message && <p className="sheet-url-note is-ok">{message}</p>}
       <div className="settings-groups">
