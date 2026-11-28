@@ -400,13 +400,20 @@ export default function Dashboard({ group = "KABOOM77" }) {
         </div>
       </div>
     )}
-    <div className="status-log" ref={statusBox} role="log" aria-live="polite" aria-label={`Status log for ${brand === "All" ? group : brand}`}>
-      {statusLog.length === 0 && <p className="is-info">Waiting for the status log.</p>}
-      {statusLog.map((line) => (
-        <p key={line.key} className={line.level === "error" ? "is-error" : line.level === "live" ? "is-live" : "is-info"}>
-          {`[${line.at}] ${line.text}`}
-        </p>
-      ))}
+    <div className="status-log" role="log" aria-live="polite" aria-label={`Status log for ${brand === "All" ? group : brand}`}>
+      <div className="status-log-head">
+        <strong>Status log</strong>
+        <span>{brand === "All" ? group : brand}</span>
+      </div>
+      <div className="status-log-lines" ref={statusBox}>
+        {statusLog.length === 0 && <p className="is-info">Waiting for the first live update.</p>}
+        {statusLog.map((line) => (
+          <p key={line.key} className={line.level === "error" ? "is-error" : line.level === "live" ? "is-live" : "is-info"}>
+            <time>{line.at}</time>
+            <span>{line.text}</span>
+          </p>
+        ))}
+      </div>
     </div>
     </section>
     <SheetPipeline date={date} live={live} revision={data?.revision || ""} group={group} />
