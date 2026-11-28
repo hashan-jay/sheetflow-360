@@ -131,11 +131,13 @@ export default function Dashboard({ group = "KABOOM77" }) {
   const [sheetNote, setSheetNote] = useState("");
   const [sheetNoteOk, setSheetNoteOk] = useState(false);
   const [tallying, setTallying] = useState(false);
-  const [statusLog, setStatusLog] = useState([]);
-  const statusSeen = useRef(new Set());
+  const [statusLogs, setStatusLogs] = useState({});
+  const statusSeen = useRef({});
   const statusBox = useRef(null);
   const [brand, setBrand] = useState("All");
   const [statsBrand, setStatsBrand] = useState("All");
+  const statusKey = `${group}::${brand}`;
+  const statusLog = statusLogs[statusKey] || [];
   const [date, setDate] = useState(today);
   const [type, setType] = useState("All types");
   const [status, setStatus] = useState("All statuses");
@@ -156,6 +158,11 @@ export default function Dashboard({ group = "KABOOM77" }) {
     api("/api/brands/")
       .then(setBrands)
       .catch((err) => setError(err.message));
+  }, [group]);
+
+  useEffect(() => {
+    setBrand("All");
+    setStatsBrand("All");
   }, [group]);
 
   async function tallyBanks() {
@@ -216,19 +223,25 @@ export default function Dashboard({ group = "KABOOM77" }) {
     let stopped = false;
 
     function remember(lines) {
+      const seen = statusSeen.current[statusKey] || new Set();
+      statusSeen.current[statusKey] = seen;
       const fresh = [];
       for (const line of lines) {
-        if (!line?.key || statusSeen.current.has(line.key)) continue;
-        statusSeen.current.add(line.key);
+        if (!line?.key || seen.has(line.key)) continue;
+        seen.add(line.key);
         fresh.push(line);
       }
       if (!fresh.length) return;
-      setStatusLog((current) => [...current, ...fresh].slice(-200));
+      setStatusLogs((current) => ({
+        ...current,
+        [statusKey]: [...(current[statusKey] || []), ...fresh].slice(-200),
+      }));
     }
 
     async function load() {
       try {
-        const body = await api(`/api/status-log/?date=${encodeURIComponent(date)}&group=${encodeURIComponent(group)}`);
+        const params = new URLSearchParams({ date, group, brand });
+        const body = await api(`/api/status-log/?${params.toString()}`);
         if (!stopped) remember(body.lines || []);
       } catch (err) {
         if (stopped) return;
@@ -245,7 +258,7 @@ export default function Dashboard({ group = "KABOOM77" }) {
       stopped = true;
       window.clearInterval(timer);
     };
-  }, [date, group]);
+  }, [date, group, brand, statusKey]);
 
   useEffect(() => {
     const box = statusBox.current;
@@ -387,7 +400,7 @@ export default function Dashboard({ group = "KABOOM77" }) {
         </div>
       </div>
     )}
-    <div className="status-log" ref={statusBox} role="log" aria-live="polite" aria-label="Status log">
+    <div className="status-log" ref={statusBox} role="log" aria-live="polite" aria-label={`Status log for ${brand === "All" ? group : brand}`}>
       {statusLog.length === 0 && <p className="is-info">Waiting for the status log.</p>}
       {statusLog.map((line) => (
         <p key={line.key} className={line.level === "error" ? "is-error" : line.level === "live" ? "is-live" : "is-info"}>

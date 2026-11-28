@@ -383,7 +383,8 @@ class StatusLogView(APIView):
 
         day = _parse_day(request.query_params.get("date"))
         group = _chosen_group(request)
-        return Response({"lines": collect_status(group, day)})
+        brand = str(request.query_params.get("brand") or "").strip()
+        return Response({"lines": collect_status(group, day, brand)})
 
 
 class DashboardView(APIView):

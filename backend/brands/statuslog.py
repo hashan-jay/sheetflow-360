@@ -94,7 +94,7 @@ def _credential_lines(group: str, at: str) -> list[dict]:
     )]
 
 
-def collect_status(group: str, day) -> list[dict]:
+def collect_status(group: str, day, brand: str = "") -> list[dict]:
     at = _now()
     try:
         connection.ensure_connection()
@@ -109,7 +109,11 @@ def collect_status(group: str, day) -> list[dict]:
             at,
         )]
 
-    lines = [_line("postgres-up", "info", "PostgreSQL is active.", at)]
+    brand_name = (brand or "").strip()
+    if brand_name.lower() == "all":
+        brand_name = ""
+    scope = brand_name or group
+    lines = [_line(f"postgres-up:{scope}", "info", f"PostgreSQL is active for {scope}.", at)]
     lines.extend(_credential_lines(group, at))
 
     sheets = list(GoogleSheetSetting.objects.filter(group=group, slot__in=(1, 2, 3)).order_by("slot"))
@@ -173,13 +177,15 @@ def collect_status(group: str, day) -> list[dict]:
 
     if active_sheets:
         pending = list(
-            Transaction.objects.filter(
+            Transaction.objects            .filter(
                 txn_date=day,
                 status="COMPLETED",
                 type__in=["DEPOSIT", "WITHDRAW"],
                 brand__is_active=True,
                 brand__group=group,
+                **({"brand__name": brand_name} if brand_name else {}),
             )
+            .select_related("brand")
             .prefetch_related("sheet_exports")
             .order_by("-created_at", "-id")[:80]
         )
@@ -197,7 +203,7 @@ def collect_status(group: str, day) -> list[dict]:
                 lines.append(_line(
                     f"unwritten:{day.isoformat()}:{item.external_id}:{row.slot}",
                     "error",
-                    f"Transaction {item.external_id} has not been written to {label}.",
+                    f"Transaction {item.external_id} for {item.brand.name} has not been written to {label}.",
                     at,
                 ))
                 shown += 1
@@ -205,9 +211,11 @@ def collect_status(group: str, day) -> list[dict]:
                     break
             if shown >= 40:
                 break
-        del missing
 
-    for sync in BrandSync.objects.filter(day=day, brand__group=group).select_related("brand"):
+    syncs = BrandSync.objects.filter(day=day, brand__group=group).select_related("brand")
+    if brand_name:
+        syncs = syncs.filter(brand__name=brand_name)
+    for sync in syncs:
         message = (sync.message or "").strip()
         if not message:
             lines.append(_line(
