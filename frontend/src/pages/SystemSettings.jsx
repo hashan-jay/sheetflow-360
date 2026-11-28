@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { lockPageScroll } from "./Dashboard";
 import GoogleSheets from "./GoogleSheets";
@@ -14,6 +14,55 @@ export default function SystemSettings({ group = "KABOOM77" }) {
   const [busy, setBusy] = useState("");
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
+  const [statusLog, setStatusLog] = useState([]);
+  const statusSeen = useRef(new Set());
+  const statusBox = useRef(null);
+
+  function addLog(entry) {
+    if (!entry?.text || statusSeen.current.has(entry.key || entry.text)) return;
+    statusSeen.current.add(entry.key || entry.text);
+    const at = entry.at || new Date().toLocaleString("sv-SE").replace("T", " ");
+    setStatusLog((current) => [...current, { ...entry, at }].slice(-200));
+  }
+
+  useEffect(() => {
+    statusSeen.current = new Set();
+    setStatusLog([]);
+  }, [group]);
+
+  useEffect(() => {
+    if (error) addLog({ key: `settings-error:${error}`, text: error, level: "error" });
+  }, [error]);
+
+  useEffect(() => {
+    if (message) addLog({ key: `settings-ok:${message}`, text: message, level: "info" });
+  }, [message]);
+
+  useEffect(() => {
+    let stopped = false;
+    async function load() {
+      try {
+        const body = await api(`/api/status-log/?group=${encodeURIComponent(group)}`);
+        if (stopped) return;
+        for (const line of body.lines || []) addLog(line);
+      } catch (err) {
+        if (!stopped) addLog({ key: `settings-client:${err.message}`, text: err.message, level: "error" });
+      }
+    }
+    load();
+    const timer = window.setInterval(load, 4000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [group]);
+
+  useEffect(() => {
+    const box = statusBox.current;
+    if (!box) return;
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+    if (nearBottom) box.scrollTop = box.scrollHeight;
+  }, [statusLog]);
 
   useEffect(() => {
     let stopped = false;
@@ -152,9 +201,15 @@ export default function SystemSettings({ group = "KABOOM77" }) {
           <p>Google Sheets, Google account, and brand API keys for {group}.</p>
         </div>
       </header>
-      <GoogleSheets group={group} />
-      {error && <p className="sheet-url-note is-error">{error}</p>}
-      {message && <p className="sheet-url-note is-ok">{message}</p>}
+      <GoogleSheets group={group} onLog={addLog} />
+      <div className="status-log" ref={statusBox} role="log" aria-live="polite" aria-label={`Status log for ${group}`}>
+        {statusLog.length === 0 && <p className="is-info">Waiting for the status log.</p>}
+        {statusLog.map((line) => (
+          <p key={line.key || line.text} className={line.level === "error" ? "is-error" : line.level === "live" ? "is-live" : "is-info"}>
+            {`[${line.at}] ${line.text}`}
+          </p>
+        ))}
+      </div>
       <div className="settings-groups">
         {groups.map((group) => (
           <GroupCard

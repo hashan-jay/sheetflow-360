@@ -104,7 +104,7 @@ function ClearSheetConfirm({ busy, onYes, onNo }) {
   );
 }
 
-export default function GoogleSheets({ group = "KABOOM77" }) {
+export default function GoogleSheets({ group = "KABOOM77", onLog }) {
   const [date, setDate] = useState(today);
   const [sheets, setSheets] = useState(() => emptySheets());
   const [rowsBusy, setRowsBusy] = useState(0);
@@ -127,6 +127,11 @@ export default function GoogleSheets({ group = "KABOOM77" }) {
       })
       .catch(() => {});
   }, [group]);
+
+  useEffect(() => {
+    if (!sheetNote || !onLog) return;
+    onLog({ text: sheetNote, level: sheetNoteOk ? "info" : "error", key: `sheet-note:${sheetNote}` });
+  }, [sheetNote, sheetNoteOk, onLog]);
 
   function updateSheetRow(slot, field, value) {
     setSheets((current) => current.map((item) => (item.slot === slot ? { ...item, [field]: value.replace(/[^\d]/g, "") } : item)));
@@ -443,11 +448,6 @@ export default function GoogleSheets({ group = "KABOOM77" }) {
           </form>
         );
       })}
-      {sheetNote && (
-        <p className={sheetNoteOk ? "sheet-url-note is-ok" : "sheet-url-note is-error"} role="status">
-          {sheetNote}
-        </p>
-      )}
       {confirmClear !== 0 && (
         <ClearSheetConfirm
           busy={sheetClearing === confirmClear}

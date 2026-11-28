@@ -37,6 +37,8 @@ def _ranges_ok(row: GoogleSheetSetting) -> bool:
 
 def _sheet_problem(label: str, message: str) -> str:
     text = message.lower()
+    if "service account key is missing" in text or "no such file" in text:
+        return message
     if any(word in text for word in ("permission", "403", "forbidden", "caller does not have")):
         return (
             f"{label} is not shared with the Google service account, "
