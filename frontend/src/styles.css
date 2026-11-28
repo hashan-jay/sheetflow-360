@@ -2769,6 +2769,53 @@ body.modal-open {
 .settings-edit { border: 1px solid #0f766e; background: #f0fdfa; color: #0f766e; }
 .settings-delete { border: 1px solid #fecdd3; background: #fff1f2; color: #9f1239; }
 .settings-dialog { width: min(560px, calc(100vw - 32px)); }
+.credential-dialog {
+  width: min(420px, calc(100vw - 32px));
+  padding: 22px 22px 18px;
+}
+.credential-dialog h2 {
+  margin: 0;
+  font-size: 22px;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  white-space: nowrap;
+}
+.credential-dialog .settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 16px;
+}
+.credential-dialog .settings-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 750;
+  color: #24584a;
+}
+.credential-dialog .settings-form input {
+  width: 100%;
+  height: 42px;
+  box-sizing: border-box;
+  border: 1px solid #d5e6da;
+  border-radius: 12px;
+  background: #fbfefb;
+  padding: 0 12px;
+}
+.credential-dialog .logout-actions {
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+}
+.credential-dialog .logout-actions .primary,
+.credential-dialog .logout-actions .modal-close {
+  height: 36px;
+  min-width: 88px;
+  border-radius: 999px;
+}
 .settings-dialog .settings-form { grid-template-columns: 1fr; }
 .settings-groups { display: grid; grid-template-columns: 1fr; gap: 16px; }
 .settings-group {

@@ -286,7 +286,8 @@ export default function SystemSettings({ group = "KABOOM77" }) {
       </div>
       {unlock && (
         <KeyDialog
-          title="Enter admin credentials to open Critical Settings"
+          className="credential-dialog"
+          title="Open Critical Settings"
           busy={unlockBusy}
           onCancel={() => { if (!unlockBusy) { setUnlock(""); setAdminPassword(""); } }}
           saveLabel="Open"
@@ -423,11 +424,11 @@ function GroupCard({ group, email, draft, busy, onEmail, onDraft, onSave, onSave
   );
 }
 
-function KeyDialog({ title, busy, onCancel, onSave, saveLabel = "Save", children }) {
+function KeyDialog({ title, busy, onCancel, onSave, saveLabel = "Save", className = "", children }) {
   useEffect(() => lockPageScroll(), []);
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
-      <div className="modal settings-dialog" role="dialog" aria-modal="true">
+      <div className={`modal settings-dialog ${className}`.trim()} role="dialog" aria-modal="true">
         <h2>{title}</h2>
         <div className="settings-form">{children}</div>
         <div className="logout-actions">
