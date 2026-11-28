@@ -66,7 +66,8 @@ button {
   display: flex;
   flex-direction: column;
   margin: 8px 18px 16px;
-  max-height: 220px;
+  height: auto;
+  max-height: none;
   overflow: hidden;
   padding: 0;
   border: 1px solid #8fb892;
@@ -96,7 +97,21 @@ button {
   font-size: 12px;
   font-weight: 750;
 }
-.status-log-lines { overflow: auto; padding: 8px 12px 12px; }
+.command .status-log-lines {
+  height: 114px;
+  max-height: 114px;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 8px 4px 8px 12px;
+}
+.command .status-log-lines::-webkit-scrollbar { width: 10px; }
+.command .status-log-lines::-webkit-scrollbar-track { background: transparent; }
+.command .status-log-lines::-webkit-scrollbar-thumb {
+  background: #8fb892;
+  border-radius: 999px;
+}
 .command .status-log p {
   display: grid;
   grid-template-columns: 168px minmax(0, 1fr);
