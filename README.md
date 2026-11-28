@@ -1,4 +1,4 @@
-# Finance sheet automation
+# Sheetflow 360
 
 Django and React copy of the live KABOOM automation. This project is separate from `D:\kaboom-automation` and does not change that running system.
 
