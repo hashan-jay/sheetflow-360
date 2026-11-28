@@ -532,12 +532,36 @@ button {
 }
 
 .brand-lockup { display: flex; align-items: center; gap: 16px; }
-.group-switch { display: flex; align-items: center; gap: 6px; }
-.group-chip { position: relative; display: inline-flex; align-items: center; border: 1px solid rgba(255,255,255,0.2); border-radius: 999px; }
-.group-chip.is-selected { background: #fff; }
-.group-chip button { border: 0; background: transparent; color: #fff; }
-.group-chip.is-selected button { color: #0f172a; }
-.group-more { width: 28px; padding: 0 8px 0 0; letter-spacing: 1px; }
+.group-switch { display: flex; align-items: center; gap: 8px; }
+.group-chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 4px 0 2px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  border-radius: 999px;
+  background: transparent;
+}
+.group-chip.is-selected { background: #fff; border-color: #fff; }
+.group-switch .group-chip > button {
+  height: 28px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #fff;
+  padding: 0 10px;
+  font-weight: 750;
+}
+.group-switch .group-chip.is-selected > button { color: #0f172a; }
+.group-switch .group-chip > button.group-more {
+  width: 26px;
+  padding: 0;
+  font-size: 18px;
+  line-height: 1;
+}
+.group-switch .group-chip > button.group-more:hover { background: rgba(255, 255, 255, 0.12); }
+.group-switch .group-chip.is-selected > button.group-more:hover { background: #e8eef5; }
 .group-menu {
   position: absolute;
   top: 38px;

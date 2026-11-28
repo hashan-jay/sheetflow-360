@@ -200,7 +200,7 @@ export default function App() {
                   aria-expanded={groupMenu === code}
                   onClick={() => setGroupMenu((current) => (current === code ? "" : code))}
                 >
-                  ···
+                  ⋮
                 </button>
                 {groupMenu === code && (
                   <div className="group-menu" role="menu">
