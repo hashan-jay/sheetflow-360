@@ -53,6 +53,17 @@ export default function App() {
       .catch(() => {});
   }, [user, group]);
 
+  useEffect(() => {
+    if (!groupMenu) return;
+    function onClick(event) {
+      const chip = event.target.closest?.("[data-group]");
+      if (chip?.dataset.group === groupMenu) return;
+      setGroupMenu("");
+    }
+    document.addEventListener("click", onClick);
+    return () => document.removeEventListener("click", onClick);
+  }, [groupMenu]);
+
   function chooseGroup(code) {
     setGroup(code);
     localStorage.setItem("kaboom-group", code);
@@ -191,7 +202,7 @@ export default function App() {
           </button>
           <div className="group-switch" role="group" aria-label="Groups">
             {groups.map((code) => (
-              <span key={code} className={code === group ? "group-chip is-selected" : "group-chip"}>
+              <span key={code} data-group={code} className={code === group ? "group-chip is-selected" : "group-chip"}>
                 <button type="button" onClick={() => chooseGroup(code)}>{code}</button>
                 <button
                   type="button"
