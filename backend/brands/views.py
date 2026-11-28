@@ -373,6 +373,19 @@ class BrandListView(APIView):
         return Response([{"id": brand.id, "name": brand.name, "group": brand.group} for brand in brands])
 
 
+class StatusLogView(APIView):
+    """Current live notes and errors. This view only reads."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        from brands.statuslog import collect_status
+
+        day = _parse_day(request.query_params.get("date"))
+        group = _chosen_group(request)
+        return Response({"lines": collect_status(group, day)})
+
+
 class DashboardView(APIView):
     permission_classes = [IsAuthenticated]
 

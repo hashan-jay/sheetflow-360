@@ -62,6 +62,24 @@ button {
   color: #5b6b7c;
 }
 
+.status-log {
+  margin: 4px 18px 14px;
+  background: #07141c;
+  color: #c9f7d4;
+  border: 1px solid #143042;
+  border-radius: 12px;
+  max-height: 190px;
+  overflow: auto;
+  padding: 10px 12px;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 12.5px;
+  line-height: 1.55;
+}
+.status-log p { margin: 0; color: inherit; white-space: pre-wrap; }
+.status-log .is-error { color: #ffb4b4; }
+.status-log .is-live { color: #8fd4ff; }
+.status-log .is-info { color: #c9f7d4; }
+
 .writer {
   margin: 14px 18px 0;
   padding: 0;

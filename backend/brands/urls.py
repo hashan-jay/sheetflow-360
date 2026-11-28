@@ -17,6 +17,7 @@ from brands.views import (
     GoogleSheetWritesView,
     SheetAnalyticsView,
     SheetPipelineView,
+    StatusLogView,
     SyncView,
     SystemSettingsView,
     GroupListView,
@@ -27,6 +28,7 @@ from brands.views import (
 urlpatterns = [
     path("brands/", BrandListView.as_view()),
     path("dashboard/", DashboardView.as_view()),
+    path("status-log/", StatusLogView.as_view()),
     path("customers/", CustomersView.as_view()),
     path("bank-accounts/", BankAccountsView.as_view()),
     path("bank-ledger/", BankLedgerView.as_view()),

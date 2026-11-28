@@ -131,6 +131,9 @@ export default function Dashboard({ group = "KABOOM77" }) {
   const [sheetNote, setSheetNote] = useState("");
   const [sheetNoteOk, setSheetNoteOk] = useState(false);
   const [tallying, setTallying] = useState(false);
+  const [statusLog, setStatusLog] = useState([]);
+  const statusSeen = useRef(new Set());
+  const statusBox = useRef(null);
   const [brand, setBrand] = useState("All");
   const [statsBrand, setStatsBrand] = useState("All");
   const [date, setDate] = useState(today);
@@ -208,6 +211,48 @@ export default function Dashboard({ group = "KABOOM77" }) {
       window.clearInterval(timer);
     };
   }, [group, brand, date, live]);
+
+  useEffect(() => {
+    let stopped = false;
+
+    function remember(lines) {
+      const fresh = [];
+      for (const line of lines) {
+        if (!line?.key || statusSeen.current.has(line.key)) continue;
+        statusSeen.current.add(line.key);
+        fresh.push(line);
+      }
+      if (!fresh.length) return;
+      setStatusLog((current) => [...current, ...fresh].slice(-200));
+    }
+
+    async function load() {
+      try {
+        const body = await api(`/api/status-log/?date=${encodeURIComponent(date)}&group=${encodeURIComponent(group)}`);
+        if (!stopped) remember(body.lines || []);
+      } catch (err) {
+        if (stopped) return;
+        const text = /database|operational|postgres/i.test(err.message)
+          ? "PostgreSQL is not active. Activate the database and run the system again."
+          : err.message;
+        remember([{ key: `client:${text}`, level: "error", at: new Date().toISOString().slice(0, 19).replace("T", " "), text }]);
+      }
+    }
+
+    load();
+    const timer = window.setInterval(load, 4000);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+    };
+  }, [date, group]);
+
+  useEffect(() => {
+    const box = statusBox.current;
+    if (!box) return;
+    const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 48;
+    if (nearBottom) box.scrollTop = box.scrollHeight;
+  }, [statusLog]);
 
   function selectWidget(key, nextStatus, nextType) {
     if (focus === key) {
@@ -342,6 +387,14 @@ export default function Dashboard({ group = "KABOOM77" }) {
         </div>
       </div>
     )}
+    <div className="status-log" ref={statusBox} role="log" aria-live="polite" aria-label="Status log">
+      {statusLog.length === 0 && <p className="is-info">Waiting for the status log.</p>}
+      {statusLog.map((line) => (
+        <p key={line.key} className={line.level === "error" ? "is-error" : line.level === "live" ? "is-live" : "is-info"}>
+          {`[${line.at}] ${line.text}`}
+        </p>
+      ))}
+    </div>
     </section>
     <SheetPipeline date={date} live={live} revision={data?.revision || ""} group={group} />
     <BankLedger date={date} group={group} brand={brand} revision={data?.revision || ""} />
