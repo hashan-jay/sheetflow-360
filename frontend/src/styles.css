@@ -2621,14 +2621,18 @@ body.modal-open {
   background: #fff1f2;
 }
 
-.settings-page { margin: 16px; }
+.settings-page { margin: 20px; }
+.settings-page .users-head h2 { margin: 0; font-size: 26px; letter-spacing: -0.03em; }
+.settings-page .users-head p { margin: 4px 0 0; color: #64748b; }
+.settings-page .writer { margin: 16px 0 0; gap: 12px; }
 .settings-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 8px; }
 .settings-saved article {
   margin-top: 8px;
-  padding: 12px;
-  border: 1px solid #e6edf2;
-  border-radius: 14px;
+  padding: 14px;
+  border: 1px solid #e6ebf2;
+  border-radius: 16px;
   background: #f8fafc;
+  color: #0f172a;
 }
 .settings-saved article header { display: flex; justify-content: space-between; align-items: center; }
 .settings-file-save { margin-top: 8px; }
@@ -2651,12 +2655,23 @@ body.modal-open {
 .settings-dialog .settings-form { grid-template-columns: 1fr; }
 .settings-groups { display: grid; grid-template-columns: 1fr; gap: 16px; }
 .settings-group {
-  padding: 16px;
-  border: 1px solid var(--line);
-  border-radius: 18px;
-  background: #fff;
-  box-shadow: var(--shadow);
+  padding: 18px;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 24px;
+  background: rgba(255, 255, 255, 0.78);
+  backdrop-filter: blur(16px);
+  box-shadow: 0 16px 40px rgba(15, 23, 42, 0.05);
 }
+.settings-group h3 { letter-spacing: -0.04em; font-size: 22px; }
+.settings-group header span {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #ecfeff;
+  color: #0e7490;
+}
+.settings-saved article p span,
+.settings-account span { color: #93a4b8; }
+.settings-edit { border: 0; background: #e0f2fe; color: #0369a1; }
 .settings-group header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .settings-group h3, .settings-group h4 { margin: 0; }
 .settings-group h4 { margin-top: 16px; }
