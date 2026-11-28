@@ -1,68 +1,97 @@
 # Sheetflow 360
 
-Django and React copy of the live KABOOM automation. This project is separate from `D:\kaboom-automation` and does not change that running system.
+Sheetflow 360 is a private operations console for live deposits, withdrawals, customer records, bank balances, and bank transfers. It reads brand transaction data into PostgreSQL and writes completed rows to the Google Sheet configured for the selected group.
 
-## What it includes
+## Tech stack
 
-- Django API in `backend`
-- React app in `frontend`
-- PostgreSQL database `finance_sheet`
-- Redis database `2`
-- Brand credentials in `backend/.env`
+| Layer | Technology |
+| --- | --- |
+| Frontend | React 19 and Vite 6 |
+| Backend | Django 5 and Django REST Framework |
+| Database | PostgreSQL 17, database `finance_sheet` |
+| Cache | Redis, database `2` |
+| Sheets | Google Sheets API through a service-account JSON key |
+| Auth | Token authentication for the console users |
 
-## Ports
+The interface is served by Vite. The API is served by Django. PostgreSQL stores brands, transactions, customers, bank ledgers, and sheet settings. Redis holds the live dashboard snapshot so the screen can refresh without rereading the whole day from the database on every tick.
 
-| Service | Live app | This copy |
-| --- | --- | --- |
-| API | `127.0.0.1:8010` | `127.0.0.1:8020` |
-| Frontend | `5176` | `5177` |
-| PostgreSQL | `5432` / database `kaboom` | `5432` / database `finance_sheet` |
-| Redis | database `1` | database `2` |
+## How it is built
 
-Do not run this copy while the live app is writing the same Google Sheet. Both use the same brand API credentials.
+The React app in `frontend` is the console: sign-in, the transaction dashboard, System Settings, customers, bank transfers, and users. It talks only to the Django API under `/api`.
 
-## First-time setup
+The Django project in `backend` is split into `accounts` and `brands`. `accounts` handles sign-in and console users. `brands` loads each day's transactions, keeps the bank ledger, and writes completed deposits and withdrawals to the Google Sheet slots saved for that group. A background poller starts only when the Django development server is running. Bank names written into a sheet are chosen from that sheet's dropdown by matching the shared name pattern, so a longer transaction name can still select the correct shorter dropdown entry.
 
-PostgreSQL and Redis only need to be started if they are not already running:
+Each group keeps its own sheet links, row ranges, service-account file name, and brand API keys. Groups can be added, renamed, or removed from the console. Removing a group deletes that group's brands, transactions, customers, and sheet settings in this database. The last remaining group is kept so the console always has one group.
+
+## Run this system
+
+PostgreSQL and Redis must already be running.
 
 ```powershell
 .\start-postgres.ps1
 .\start-redis.ps1
 ```
 
-Backend:
+Backend, from `backend`:
 
 ```powershell
-cd backend
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py bootstrap
-```
-
-Frontend:
-
-```powershell
-cd frontend
-npm install
-```
-
-`migrate` and `bootstrap` have already been run for the `finance_sheet` database. The admin user comes from `ADMIN_USERNAME` and `ADMIN_PASSWORD` in `backend/.env`.
-
-## Run
-
-Backend:
-
-```powershell
-cd backend
 .\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8020
 ```
 
-Frontend, in a second terminal:
+Frontend, from `frontend`, in a second terminal:
 
 ```powershell
-cd frontend
+npm install
 npm run dev
 ```
 
-Open `http://127.0.0.1:5177` and sign in with the admin user from `backend/.env`.
+Open `http://127.0.0.1:5177`. Sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD` from `backend/.env`.
+
+| Service | Address |
+| --- | --- |
+| API | `127.0.0.1:8020` |
+| Frontend | `127.0.0.1:5177` |
+| PostgreSQL | `127.0.0.1:5432`, database `finance_sheet` |
+| Redis | `127.0.0.1:6379`, database `2` |
+
+`migrate` and `bootstrap` have already been applied for `finance_sheet` on this machine. Run them again only after a model change or on a new machine.
+
+## How to use it
+
+1. Sign in on the console.
+2. Choose the group tab. The white header shows that group name.
+3. Open **System Settings**.
+4. Enter the service-account JSON file name that exists in the `secrets` folder, then save it.
+5. Share each Google Sheet with that service account as an editor.
+6. Paste the sheet link, set the deposit and withdrawal row ranges, and save both.
+7. Leave **Auto Sync** on to write new completed rows, or use **Sync with Google Sheet** for the selected sync date.
+8. Return to the dashboard, pick the date and brand, and review deposits, withdrawals, and the status log.
+
+The status log keeps three lines visible. Scroll inside the box to read older lines. Each line has the Sydney date and time.
+
+## Credentials and local files
+
+Brand API keys, the admin password, and the Django secret live in `backend/.env`. Google service-account files live in `secrets` and are named from System Settings. Do not commit `.env` or the `secrets` folder. If a password contains `#`, keep the whole value in quotes so it is read in full.
+
+## Legal use
+
+Sheetflow 360 is an internal operations tool. Use it only for brands, bank accounts, customer records, and spreadsheets that you are authorized to access and update.
+
+You are responsible for:
+
+- the brand API credentials stored in this system
+- sharing Google Sheets only with a service account you control
+- the accuracy of deposits, withdrawals, and bank totals written to those sheets
+- complying with the contracts and privacy rules that apply to the customer and payment data you process
+
+Do not use this system to access an account, spreadsheet, or database you are not allowed to use. The software records and displays data supplied by the configured APIs and by the people who operate the console. It does not grant any right to a third-party brand, bank, or Google account.
+
+## Copyright
+
+Copyright © 2026 Sheetflow 360. All rights reserved.
+
+This console, including its Django API, React interface, and operating workflow, is the work of the Sheetflow 360 developer who commissioned and operates this system. No part of this project may be copied, republished, or presented as another product without that developer's permission.

@@ -1290,23 +1290,14 @@ def _token_gap(left: str, right: str) -> int | None:
     return None
 
 
-def _dropdown_score(label: str, choice: str) -> int | None:
-    """Lower is a closer dropdown entry. Every transaction word must be present.
-
-    The dropdown may contain extra words, as in ANZ BAILEY JAMES BROWN matching
-    ANZ ABN BAILEY JAMES BROWN, and ANZ SHANNON MAURICE HUGGARD matching
-    ANZ ABN SHANNON MAURICE HUGGARD. A filler word such as ABN does not count as a
-    different bank. A single shared word such as ANZ is not enough.
-    """
-    label_tokens = _bank_tokens(label)
-    choice_tokens = list(_bank_tokens(choice))
-    if len(label_tokens) < 2 or not choice_tokens:
-        return None
+def _cover_tokens(required: tuple[str, ...], available: tuple[str, ...]) -> tuple[int, int] | None:
+    """Match every required word to a different available word. Return the gap and leftover words."""
+    pool = list(available)
     fuzzy = 0
-    for token in label_tokens:
+    for token in required:
         found = None
         best = 99
-        for index, other in enumerate(choice_tokens):
+        for index, other in enumerate(pool):
             gap = _token_gap(token, other)
             if gap is None or gap >= best:
                 continue
@@ -1315,8 +1306,35 @@ def _dropdown_score(label: str, choice: str) -> int | None:
         if found is None:
             return None
         fuzzy += best
-        choice_tokens.pop(found)
-    extra = sum(1 for token in choice_tokens if token not in _BANK_FILLERS)
+        pool.pop(found)
+    extra = sum(1 for token in pool if token not in _BANK_FILLERS)
+    return fuzzy, extra
+
+
+def _dropdown_score(label: str, choice: str) -> int | None:
+    """Lower is a closer dropdown entry.
+
+    The dropdown may contain extra words, as in ANZ BAILEY JAMES BROWN matching
+    ANZ ABN BAILEY JAMES BROWN. The transaction may also contain extra words, as in
+    MEGOAU HALLE CHERIE SMITH matching MEGO CHERIE SMITH. MEGOAU matches MEGO.
+    A filler word such as ABN does not count as a different bank.
+    A single shared word such as ANZ is not enough.
+    """
+    label_tokens = _bank_tokens(label)
+    choice_tokens = _bank_tokens(choice)
+    if len(label_tokens) < 2 or len(choice_tokens) < 2:
+        return None
+    covered = [
+        item
+        for item in (
+            _cover_tokens(label_tokens, choice_tokens),
+            _cover_tokens(choice_tokens, label_tokens),
+        )
+        if item is not None
+    ]
+    if not covered:
+        return None
+    fuzzy, extra = min(covered)
     if fuzzy > 2 or extra > 4:
         return None
     return fuzzy + extra
@@ -1344,6 +1362,7 @@ def _match_bank(label: str, choices: list[str]) -> str:
     ANZ BAILEY JAMES BROWN matches ANZ ABN BAILEY JAMES BROWN.
     ANZ SHANNON MAURICE HUGGARD matches ANZ ABN SHANNON MAURICE HUGGARD.
     UBAU PHUONG LINH BUI matches UBANK PHUONG LINH BUI.
+    MEGOAU HALLE CHERIE SMITH matches MEGO CHERIE SMITH.
     """
     text = str(label or "").strip()
     if not text or not choices:
@@ -1352,7 +1371,7 @@ def _match_bank(label: str, choices: list[str]) -> str:
     if gateway:
         return gateway
     best_choice = ""
-    best_score = None
+    best_rank = None
     for choice in choices:
         choice = choice.strip()
         if not choice:
@@ -1362,10 +1381,11 @@ def _match_bank(label: str, choices: list[str]) -> str:
         score = 0 if _bank_key(choice) == _bank_key(text) else _dropdown_score(text, choice)
         if score is None:
             continue
-        if best_score is None or score < best_score:
-            best_score = score
+        rank = (score, -len(_bank_tokens(choice)))
+        if best_rank is None or rank < best_rank:
+            best_rank = rank
             best_choice = choice
-        return best_choice.strip() or text.strip()
+    return best_choice.strip() or text.strip()
 
 
 def _snap_bank_spacing(worksheet, choices: list[str], withdraw_start: int, write_deposits: bool, write_withdrawals: bool, deposit_end: int, withdraw_end: int) -> None:
