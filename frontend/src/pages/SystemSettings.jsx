@@ -14,6 +14,12 @@ export default function SystemSettings({ group = "KABOOM77" }) {
   const [busy, setBusy] = useState("");
   const [editing, setEditing] = useState(null);
   const [removing, setRemoving] = useState(null);
+  const [openGroup, setOpenGroup] = useState("");
+  const [unlock, setUnlock] = useState("");
+  const [adminUser, setAdminUser] = useState("");
+  const [adminPassword, setAdminPassword] = useState("");
+  const [unlockError, setUnlockError] = useState("");
+  const [unlockBusy, setUnlockBusy] = useState(false);
   const [statusLog, setStatusLog] = useState([]);
   const statusSeen = useRef(new Set());
   const statusBox = useRef(null);
@@ -43,7 +49,27 @@ export default function SystemSettings({ group = "KABOOM77" }) {
   useEffect(() => {
     statusSeen.current = new Set();
     setStatusLog([]);
+    setOpenGroup("");
   }, [group]);
+
+  async function confirmUnlock() {
+    setUnlockBusy(true);
+    setUnlockError("");
+    try {
+      await api("/api/auth/verify/", {
+        method: "POST",
+        body: { username: adminUser.trim(), password: adminPassword },
+      });
+      setOpenGroup(unlock);
+      setUnlock("");
+      setAdminPassword("");
+      addLog({ text: `Opened API settings for ${unlock}.`, level: "info", event: true });
+    } catch (err) {
+      setUnlockError(err.message);
+    } finally {
+      setUnlockBusy(false);
+    }
+  }
 
   useEffect(() => {
     let stopped = false;
@@ -224,22 +250,58 @@ export default function SystemSettings({ group = "KABOOM77" }) {
       </header>
       <GoogleSheets group={group} onLog={addLog} statusLog={statusLog} statusBox={statusBox} />
       <div className="settings-groups">
-        {groups.map((group) => (
-          <GroupCard
-            key={group.code}
-            group={group}
-            email={files[group.code] || ""}
-            draft={drafts[group.code] || EMPTY_BRAND}
-            busy={busy === group.code}
-            onEmail={(value) => setFiles((current) => ({ ...current, [group.code]: value }))}
-            onDraft={(draft) => setDrafts((current) => ({ ...current, [group.code]: draft }))}
-            onSave={save}
-            onSaveFile={saveFile}
-            onEdit={(brand) => setEditing({ ...brand, group: group.code, previous_name: brand.name })}
-            onDelete={(brand) => setRemoving({ name: brand.name, group: group.code })}
-          />
+        {groups.map((item) => (
+          openGroup === item.code ? (
+            <GroupCard
+              key={item.code}
+              group={item}
+              email={files[item.code] || ""}
+              draft={drafts[item.code] || EMPTY_BRAND}
+              busy={busy === item.code}
+              onEmail={(value) => setFiles((current) => ({ ...current, [item.code]: value }))}
+              onDraft={(draft) => setDrafts((current) => ({ ...current, [item.code]: draft }))}
+              onSave={save}
+              onSaveFile={saveFile}
+              onEdit={(brand) => setEditing({ ...brand, group: item.code, previous_name: brand.name })}
+              onDelete={(brand) => setRemoving({ name: brand.name, group: item.code })}
+            />
+          ) : (
+            <section key={item.code} className="settings-group is-collapsed">
+              <header>
+                <h3>{item.code}</h3>
+                <span>Locked</span>
+              </header>
+              <p>API keys and the Google service account stay hidden until an admin opens this section.</p>
+              <button
+                type="button"
+                className="primary"
+                onClick={() => { setUnlockError(""); setAdminUser(""); setAdminPassword(""); setUnlock(item.code); }}
+              >
+                Open section
+              </button>
+            </section>
+          )
         ))}
       </div>
+      {unlock && (
+        <KeyDialog
+          title={`Enter admin credentials to open ${unlock}`}
+          busy={unlockBusy}
+          onCancel={() => { if (!unlockBusy) { setUnlock(""); setAdminPassword(""); } }}
+          saveLabel="Open"
+          onSave={confirmUnlock}
+        >
+          <label>
+            Username
+            <input value={adminUser} autoComplete="username" onChange={(event) => setAdminUser(event.target.value)} />
+          </label>
+          <label>
+            Password
+            <input type="password" value={adminPassword} autoComplete="current-password" onChange={(event) => setAdminPassword(event.target.value)} />
+          </label>
+          {unlockError && <p className="sheet-url-note is-error">{unlockError}</p>}
+        </KeyDialog>
+      )}
       {editing && (
         <KeyDialog
           title={`Edit ${editing.previous_name}`}
@@ -360,7 +422,7 @@ function GroupCard({ group, email, draft, busy, onEmail, onDraft, onSave, onSave
   );
 }
 
-function KeyDialog({ title, busy, onCancel, onSave, children }) {
+function KeyDialog({ title, busy, onCancel, onSave, saveLabel = "Save", children }) {
   useEffect(() => lockPageScroll(), []);
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
@@ -369,7 +431,7 @@ function KeyDialog({ title, busy, onCancel, onSave, children }) {
         <div className="settings-form">{children}</div>
         <div className="logout-actions">
           <button type="button" className="modal-close" onClick={onCancel} disabled={busy}>Cancel</button>
-          <button type="button" className="primary" onClick={onSave} disabled={busy}>{busy ? "Saving…" : "Save"}</button>
+          <button type="button" className="primary" onClick={onSave} disabled={busy}>{busy ? "Checking…" : saveLabel}</button>
         </div>
       </div>
     </div>

@@ -30,6 +30,17 @@ class LoginView(APIView):
         return Response({"token": token.key, "user": user_payload(user)})
 
 
+class VerifyPasswordView(APIView):
+    """Confirm the signed-in admin password. A wrong password does not end the session."""
+
+    def post(self, request):
+        username = str(request.data.get("username") or "").strip()
+        password = str(request.data.get("password") or "")
+        if request.user.username != username or not request.user.is_staff or not request.user.check_password(password):
+            return Response({"detail": "Admin username or password is incorrect."}, status=status.HTTP_400_BAD_REQUEST)
+        return Response({"ok": True})
+
+
 class LogoutView(APIView):
     def post(self, request):
         Token.objects.filter(user=request.user).delete()
