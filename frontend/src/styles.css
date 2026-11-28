@@ -3740,7 +3740,16 @@ body.modal-open {
   background: #fff;
   box-shadow: 0 10px 28px rgba(143, 184, 146, 0.16);
 }
-.settings-page .settings-group.is-collapsed p { margin: 12px 0; color: #5f746c; }
+.settings-page .settings-group.is-collapsed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 16px 18px;
+}
+.settings-page .settings-group.is-collapsed header { justify-content: flex-start; gap: 10px; }
+.settings-page .settings-group.is-collapsed p { margin: 4px 0 0; color: #5f746c; max-width: 560px; }
+.settings-page .settings-group.is-collapsed .primary { flex: 0 0 auto; }
 .settings-page .settings-group h3 { margin: 0; font-size: 20px; letter-spacing: -0.03em; color: #12352c; }
 .settings-page .settings-group h4 { margin: 16px 0 0; color: #24584a; }
 .settings-page .settings-group header span {

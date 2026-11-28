@@ -267,11 +267,13 @@ export default function SystemSettings({ group = "KABOOM77" }) {
             />
           ) : (
             <section key={item.code} className="settings-group is-collapsed">
-              <header>
-                <h3>Critical Settings</h3>
-                <span>Locked</span>
-              </header>
-              <p>API keys and the Google service account stay hidden until an admin opens this section.</p>
+              <div>
+                <header>
+                  <h3>Critical Settings</h3>
+                  <span>Locked</span>
+                </header>
+                <p>API keys and the Google service account stay hidden until an admin opens this section.</p>
+              </div>
               <button
                 type="button"
                 className="primary"
