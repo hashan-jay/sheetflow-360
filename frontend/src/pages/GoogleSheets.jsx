@@ -104,7 +104,7 @@ function ClearSheetConfirm({ busy, onYes, onNo }) {
   );
 }
 
-export default function GoogleSheets({ group = "KABOOM77", onLog }) {
+export default function GoogleSheets({ group = "KABOOM77", onLog, statusLog = [], statusBox = null }) {
   const [date, setDate] = useState(today);
   const [sheets, setSheets] = useState(() => emptySheets());
   const [rowsBusy, setRowsBusy] = useState(0);
@@ -297,8 +297,18 @@ export default function GoogleSheets({ group = "KABOOM77", onLog }) {
 
   return (
     <section className="writer settings-sheets" aria-label="Google Sheets">
-      <div className="page-controls">
-        <DateField value={date} onChange={setDate} label="Sync date" />
+      <div className="sheet-sync-row">
+        <div className="page-controls">
+          <DateField value={date} onChange={setDate} label="Sync date" />
+        </div>
+        <div className="status-log settings-status-log" ref={statusBox} role="log" aria-live="polite" aria-label="Status log">
+          {statusLog.length === 0 && <p className="is-info">Waiting for the status log.</p>}
+          {statusLog.map((line) => (
+            <p key={line.key || line.text} className={line.level === "error" ? "is-error" : line.level === "live" ? "is-live" : "is-info"}>
+              {`[${line.at}] ${line.text}`}
+            </p>
+          ))}
+        </div>
       </div>
       {sheets.map((sheet) => {
         const link = sheet.sheet_url.trim();

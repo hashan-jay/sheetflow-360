@@ -201,15 +201,7 @@ export default function SystemSettings({ group = "KABOOM77" }) {
           <p>Google Sheets, Google account, and brand API keys for {group}.</p>
         </div>
       </header>
-      <GoogleSheets group={group} onLog={addLog} />
-      <div className="status-log" ref={statusBox} role="log" aria-live="polite" aria-label={`Status log for ${group}`}>
-        {statusLog.length === 0 && <p className="is-info">Waiting for the status log.</p>}
-        {statusLog.map((line) => (
-          <p key={line.key || line.text} className={line.level === "error" ? "is-error" : line.level === "live" ? "is-live" : "is-info"}>
-            {`[${line.at}] ${line.text}`}
-          </p>
-        ))}
-      </div>
+      <GoogleSheets group={group} onLog={addLog} statusLog={statusLog} statusBox={statusBox} />
       <div className="settings-groups">
         {groups.map((group) => (
           <GroupCard

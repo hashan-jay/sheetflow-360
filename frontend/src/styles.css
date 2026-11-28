@@ -2625,6 +2625,9 @@ body.modal-open {
 .settings-page .users-head h2 { margin: 0; font-size: 26px; letter-spacing: -0.03em; }
 .settings-page .users-head p { margin: 4px 0 0; color: #64748b; }
 .settings-page .writer { margin: 16px 0 0; gap: 12px; }
+.settings-page .sheet-sync-row { display: flex; align-items: flex-end; gap: 12px; }
+.settings-page .sheet-sync-row .page-controls { flex: 0 0 auto; }
+.settings-page .settings-status-log { flex: 1; margin: 0; min-height: 74px; max-height: 92px; }
 .settings-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 8px; }
 .settings-saved article {
   margin-top: 8px;
