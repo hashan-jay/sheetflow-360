@@ -1273,13 +1273,17 @@ def _one_letter_apart(left: str, right: str) -> bool:
     return True
 
 
+def _ubank_token(token: str) -> str:
+    """UBAU and UBANK are the same bank word in every account name."""
+    return "ubank" if token in {"ubau", "ubank"} else token
+
+
 def _token_gap(left: str, right: str) -> int | None:
     """0 when the words are the same. A small gap for a country code, as in ING and INGAU, or one different letter."""
+    left = _ubank_token(left)
+    right = _ubank_token(right)
     if left == right:
         return 0
-    pair = {left, right}
-    if pair == {"ubau", "ubank"}:
-        return 1
     longer, shorter = (left, right) if len(left) >= len(right) else (right, left)
     if len(shorter) >= 2 and longer.startswith(shorter):
         extra = longer[len(shorter) :]
@@ -1367,6 +1371,18 @@ def _match_bank(label: str, choices: list[str]) -> str:
     text = str(label or "").strip()
     if not text or not choices:
         return text
+    for choice in choices:
+        cleaned = choice.strip()
+        choice_words = []
+        for part in cleaned.split():
+            key = re.sub(r"[^a-z0-9]+", "", part.casefold())
+            choice_words.append("ubank" if _ubank_token(key) == "ubank" else part.casefold())
+        label_words = []
+        for part in text.split():
+            key = re.sub(r"[^a-z0-9]+", "", part.casefold())
+            label_words.append("ubank" if _ubank_token(key) == "ubank" else part.casefold())
+        if choice_words == label_words:
+            return cleaned
     gateway = _gateway_dropdown(text, choices)
     if gateway:
         return gateway
