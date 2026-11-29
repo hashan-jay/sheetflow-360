@@ -62,7 +62,8 @@ button {
   color: #5b6b7c;
 }
 
-.command .status-log {
+.command .status-log,
+.settings-status-log {
   display: flex;
   flex-direction: column;
   margin: 8px 18px 16px;
@@ -97,7 +98,8 @@ button {
   font-size: 12px;
   font-weight: 750;
 }
-.command .status-log-lines {
+.command .status-log-lines,
+.settings-status-log .status-log-lines {
   height: 114px;
   max-height: 114px;
   overflow-x: hidden;
@@ -106,13 +108,17 @@ button {
   scrollbar-gutter: stable;
   padding: 8px 4px 8px 12px;
 }
-.command .status-log-lines::-webkit-scrollbar { width: 10px; }
-.command .status-log-lines::-webkit-scrollbar-track { background: transparent; }
-.command .status-log-lines::-webkit-scrollbar-thumb {
+.command .status-log-lines::-webkit-scrollbar,
+.settings-status-log .status-log-lines::-webkit-scrollbar { width: 10px; }
+.command .status-log-lines::-webkit-scrollbar-track,
+.settings-status-log .status-log-lines::-webkit-scrollbar-track { background: transparent; }
+.command .status-log-lines::-webkit-scrollbar-thumb,
+.settings-status-log .status-log-lines::-webkit-scrollbar-thumb {
   background: #8fb892;
   border-radius: 999px;
 }
-.command .status-log p {
+.command .status-log p,
+.settings-status-log p {
   display: grid;
   grid-template-columns: 168px minmax(0, 1fr);
   gap: 10px;
@@ -121,11 +127,16 @@ button {
   border-radius: 10px;
   color: inherit;
 }
-.command .status-log p + p { margin-top: 4px; }
-.command .status-log time { color: #9fb8a6; }
-.command .status-log .is-error { background: rgba(190, 18, 60, 0.16); color: #fecdd3; }
-.command .status-log .is-live { background: rgba(143, 184, 146, 0.16); color: #d9f5df; }
-.command .status-log .is-info { color: #d7eadc; }
+.command .status-log p + p,
+.settings-status-log p + p { margin-top: 4px; }
+.command .status-log time,
+.settings-status-log time { color: #9fb8a6; }
+.command .status-log .is-error,
+.settings-status-log .is-error { background: rgba(190, 18, 60, 0.16); color: #fecdd3; }
+.command .status-log .is-live,
+.settings-status-log .is-live { background: rgba(143, 184, 146, 0.16); color: #d9f5df; }
+.command .status-log .is-info,
+.settings-status-log .is-info { color: #d7eadc; }
 
 .writer {
   margin: 14px 18px 0;
@@ -2741,7 +2752,7 @@ body.modal-open {
 .settings-page .writer { margin: 16px 0 0; gap: 12px; }
 .settings-page .sheet-sync-row { display: flex; align-items: flex-end; gap: 12px; }
 .settings-page .sheet-sync-row .page-controls { flex: 0 0 auto; }
-.settings-page .settings-status-log { flex: 1; margin: 0; min-height: 74px; max-height: 92px; }
+.settings-page .settings-status-log { flex: 1; margin: 0; min-height: 0; max-height: none; }
 .settings-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 8px; }
 .settings-saved article {
   margin-top: 8px;
@@ -3767,18 +3778,10 @@ body.modal-open {
 }
 .settings-page .users-head p { margin: 4px 0 0; color: #5f746c; }
 .settings-page .writer { margin: 0; gap: 14px; }
-.settings-page .sheet-sync-row { display: flex; align-items: stretch; gap: 14px; }
+.settings-page .sheet-sync-row { display: flex; align-items: flex-end; gap: 14px; }
 .settings-page .sheet-sync-row .page-controls { flex: 0 0 220px; margin: 0; }
 .settings-page .sheet-sync-row .page-controls label { color: #24584a; font-weight: 800; }
-.settings-page .settings-status-log {
-  flex: 1;
-  margin: 0;
-  min-height: 86px;
-  max-height: 120px;
-  border-radius: 20px;
-  border: 1px solid #8fb892;
-  background: #10241c;
-}
+.settings-page .settings-status-log { flex: 1; margin: 0; }
 .settings-page .settings-groups { gap: 14px; }
 .settings-page .settings-group {
   padding: 18px;

@@ -288,13 +288,20 @@ export default function GoogleSheets({ group = "KABOOM77", onLog, statusLog = []
         <div className="page-controls">
           <DateField value={date} onChange={setDate} label="Sync date" />
         </div>
-        <div className="status-log settings-status-log" ref={statusBox} role="log" aria-live="polite" aria-label="Status log">
-          {statusLog.length === 0 && <p className="is-info">Waiting for the status log.</p>}
-          {statusLog.map((line) => (
-            <p key={line.key || line.text} className={line.level === "error" ? "is-error" : line.level === "live" ? "is-live" : "is-info"}>
-              {`[${line.at}] ${line.text}`}
-            </p>
-          ))}
+        <div className="status-log settings-status-log" role="log" aria-live="polite" aria-label="Status log">
+          <div className="status-log-head">
+            <strong>Status log</strong>
+            <span>{group}</span>
+          </div>
+          <div className="status-log-lines" ref={statusBox}>
+            {statusLog.length === 0 && <p className="is-info">Waiting for the first live update.</p>}
+            {statusLog.map((line) => (
+              <p key={line.key || line.text} className={line.level === "error" ? "is-error" : line.level === "live" ? "is-live" : "is-info"}>
+                <time>{line.at}</time>
+                <span>{line.text}</span>
+              </p>
+            ))}
+          </div>
         </div>
       </div>
       {sheets.map((sheet) => {
