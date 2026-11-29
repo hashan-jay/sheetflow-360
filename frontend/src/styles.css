@@ -98,8 +98,7 @@ button {
   font-size: 12px;
   font-weight: 750;
 }
-.command .status-log-lines,
-.settings-status-log .status-log-lines {
+.command .status-log-lines {
   height: 114px;
   max-height: 114px;
   overflow-x: hidden;
@@ -3782,6 +3781,15 @@ body.modal-open {
 .settings-page .sheet-sync-row .page-controls { flex: 0 0 220px; margin: 0; }
 .settings-page .sheet-sync-row .page-controls label { color: #24584a; font-weight: 800; }
 .settings-page .settings-status-log { flex: 1; margin: 0; }
+.settings-status-log .status-log-lines {
+  height: 40px;
+  max-height: 40px;
+  overflow-x: hidden;
+  overflow-y: scroll;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  padding: 4px 4px 4px 12px;
+}
 .settings-page .settings-groups { gap: 14px; }
 .settings-page .settings-group {
   padding: 18px;
