@@ -3927,6 +3927,34 @@ body {
 .ledger-intro { padding: 8px 12px 6px; }
 .workspace { gap: 10px; padding: 10px 12px 12px; }
 
+.ghost {
+  border-color: rgba(212, 175, 106, 0.45);
+  background: rgba(255, 253, 248, 0.06);
+}
+.ghost.selected { background: #fffdf8; color: #172033; border-color: #fffdf8; }
+.who { background: rgba(255, 253, 248, 0.08); border-color: rgba(212, 175, 106, 0.35); }
+.card, .side, .main, .users-create, .users-list, .modal, .login-card {
+  background: #fffdf8;
+  border-color: #e6dfd2;
+}
+.users-page, .settings-page, .transfers-panel { margin: 10px 12px 12px; padding: 12px; }
+.users-head h2, .settings-page .users-head h2 { color: #172033; font-size: 22px; }
+.users-head p, .settings-page .users-head p { color: #6d6458; }
+table { font-size: 12.5px; }
+th, td { padding: 7px 10px; }
+th { background: #f6edd8; color: #6d6458; }
+tr.txn-row:hover td { background: #f6f1e6; }
+.table-wrap, .ledger, .transfers-table { border-color: #e6dfd2; background: #fffdf8; }
+input, select, textarea {
+  background: #fffdf8;
+  border-color: #e6dfd2;
+  color: #172033;
+}
+.primary, .logout-yes, .login-submit { background: #172033; border-color: #172033; color: #fffdf8; }
+.settings-edit { border-color: #0e7c66; color: #0e7c66; background: #f3faf7; }
+.modal-backdrop { background: rgba(23, 32, 51, 0.55); }
+.group-switch > .group-add { background: #0e7c66; }
+
 @media (prefers-reduced-motion: reduce) {
   .login-grid,
   .login-scan,
