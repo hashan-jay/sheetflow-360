@@ -3941,6 +3941,7 @@ body {
 table { font-size: 12.5px; }
 th, td { padding: 7px 10px; }
 th { background: #ffffff; color: #3d6b4a; }
+.txn-window th { background: #d8f0df; color: #172033; }
 tr.txn-row:hover td { background: #f7f7f7; }
 .table-wrap, .ledger, .transfers-table { border-color: #c5e0cc; background: #ffffff; }
 input, select, textarea {
