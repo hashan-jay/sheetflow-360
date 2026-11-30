@@ -1747,6 +1747,7 @@ td.bank-name, td.bank-account, td.payment-method { font-weight: 700; color: #0f2
 
 .stats-brand {
   position: relative;
+  align-self: flex-start;
   display: flex;
   flex-direction: column;
   align-items: stretch;
@@ -1811,12 +1812,12 @@ td.bank-name, td.bank-account, td.payment-method { font-weight: 700; color: #0f2
 .stats-brand-menu {
   position: absolute;
   z-index: 40;
-  top: calc(100% + 4px);
+  top: calc(100% + 2px);
   left: 0;
   right: 0;
   width: 100%;
   box-sizing: border-box;
-  margin: 4px 0 0;
+  margin: 0;
   padding: 6px;
   list-style: none;
   border: 1px solid #0f766e;
@@ -3944,7 +3945,7 @@ body {
 table { font-size: 12.5px; }
 th, td { padding: 7px 10px; }
 th { background: #ffffff; color: #3d6b4a; }
-.txn-window th { background: #d8f0df; color: #172033; }
+.txn-window th { background: #0f2744; color: #f8fafc; }
 tr.txn-row:hover td { background: #f7f7f7; }
 .table-wrap, .ledger, .transfers-table { border-color: #c5e0cc; background: #ffffff; }
 input, select, textarea {
