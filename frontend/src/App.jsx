@@ -221,7 +221,11 @@ export default function App() {
                 )}
               </span>
             ))}
-            <button type="button" className="group-add" aria-label="Add group" title="Add group" onClick={() => { setGroupError(""); setAddStep("ask"); }}>+</button>
+            <button type="button" className="group-add" aria-label="Add group" title="Add group" onClick={() => { setGroupError(""); setAddStep("ask"); }}>
+              <svg viewBox="0 0 16 16" aria-hidden="true">
+                <path d="M7 2h2v12H7zM2 7h12v2H2z" fill="currentColor" />
+              </svg>
+            </button>
           </div>
         </div>
         <div className="top-actions">
