@@ -3866,16 +3866,14 @@ body.modal-open {
 }
 
 body {
-  background:
-    radial-gradient(900px 380px at 8% -8%, rgba(14, 124, 102, 0.08), transparent 55%),
-    #e7f4ea;
+  background: #ffffff;
 }
 .topbar {
   background: #172033;
   border-bottom: 1px solid rgba(125, 186, 138, 0.35);
 }
 .command {
-  background: #f3fbf6;
+  background: #ffffff;
   border: 1px solid #c5e0cc;
   border-radius: 18px;
   box-shadow: 0 12px 32px rgba(23, 32, 51, 0.05);
@@ -3885,7 +3883,7 @@ body {
 .page-controls .sheet-tally,
 .page-controls .primary {
   background: #172033;
-  color: #f3fbf6;
+  color: #ffffff;
   border-color: #172033;
 }
 .page-controls .live.on { background: #0e7c66; }
@@ -3898,9 +3896,9 @@ body {
 .status-log-head { border-bottom-color: rgba(125, 186, 138, 0.35); background: rgba(125, 186, 138, 0.1); }
 .status-log-head strong, .status-log-head span { color: #d8f0df; }
 .pipeline-bar p { color: #172033; }
-.pipeline-type { background: #f3fbf6; border-color: #c5e0cc; }
+.pipeline-type { background: #ffffff; border-color: #c5e0cc; }
 .pipeline-card {
-  background: #f3fbf6;
+  background: #ffffff;
   border: 1px solid #c5e0cc;
   border-radius: 16px;
 }
@@ -3931,10 +3929,10 @@ body {
   border-color: rgba(125, 186, 138, 0.45);
   background: rgba(243, 251, 246, 0.06);
 }
-.ghost.selected { background: #f3fbf6; color: #172033; border-color: #f3fbf6; }
+.ghost.selected { background: #ffffff; color: #172033; border-color: #ffffff; }
 .who { background: rgba(243, 251, 246, 0.08); border-color: rgba(125, 186, 138, 0.35); }
 .card, .side, .main, .users-create, .users-list, .modal, .login-card {
-  background: #f3fbf6;
+  background: #ffffff;
   border-color: #c5e0cc;
 }
 .users-page, .settings-page, .transfers-panel { margin: 10px 12px 12px; padding: 12px; }
@@ -3942,21 +3940,21 @@ body {
 .users-head p, .settings-page .users-head p { color: #3d6b4a; }
 table { font-size: 12.5px; }
 th, td { padding: 7px 10px; }
-th { background: #d8f0df; color: #3d6b4a; }
-tr.txn-row:hover td { background: #e3f5e8; }
-.table-wrap, .ledger, .transfers-table { border-color: #c5e0cc; background: #f3fbf6; }
+th { background: #ffffff; color: #3d6b4a; }
+tr.txn-row:hover td { background: #f7f7f7; }
+.table-wrap, .ledger, .transfers-table { border-color: #c5e0cc; background: #ffffff; }
 input, select, textarea {
-  background: #f3fbf6;
+  background: #ffffff;
   border-color: #c5e0cc;
   color: #172033;
 }
-.primary, .logout-yes, .login-submit { background: #172033; border-color: #172033; color: #f3fbf6; }
-.settings-edit { border-color: #0e7c66; color: #0e7c66; background: #f3faf7; }
+.primary, .logout-yes, .login-submit { background: #172033; border-color: #172033; color: #ffffff; }
+.settings-edit { border-color: #0e7c66; color: #0e7c66; background: #ffffff; }
 .modal-backdrop { background: rgba(23, 32, 51, 0.55); }
 .group-switch > .group-add { background: #0e7c66; }
 
 .stats {
-  background: #f3fbf6;
+  background: #ffffff;
   border: 1px solid #c5e0cc;
   box-shadow: 0 12px 28px rgba(23, 32, 51, 0.05);
 }
@@ -3964,7 +3962,7 @@ input, select, textarea {
 .stats-head { border-bottom-color: #c5e0cc; }
 .stats-head p, .stats-hint, .stats-net span, .widget-count { color: #3d6b4a; }
 .stats-brand-button, button.stats-net {
-  background: #d8f0df;
+  background: #ffffff;
   border-color: #7dba8a;
   color: #3d6b4a;
 }
@@ -3980,22 +3978,22 @@ input, select, textarea {
 button.stats-net:hover,
 button.stats-net.is-hot,
 button.stats-net.selected {
-  background-color: #e7f6eb;
+  background-color: #ffffff;
   border-color: #0e7c66;
   box-shadow: 0 0 0 3px rgba(14, 124, 102, 0.16);
 }
-.stats-brand-menu { background: #f3fbf6; border-color: #7dba8a; }
+.stats-brand-menu { background: #ffffff; border-color: #7dba8a; }
 .stats-brand-menu button { color: #172033; }
 .stats-brand-menu button:hover,
-.stats-brand-menu button.is-selected { background: #d8f0df; color: #0e7c66; }
+.stats-brand-menu button.is-selected { background: #f4f4f4; color: #0e7c66; }
 .widget {
-  background: #e7f6eb;
+  background: #ffffff;
   border-color: #c5e0cc;
 }
 .widget-label { color: #3d6b4a; }
-.widget-meter { background: #c5e6ce; }
+.widget-meter { background: #e8e8e8; }
 .widget.selected {
-  background: #f3faf7;
+  background: #ffffff;
   border-color: #0e7c66;
   box-shadow: 0 0 0 3px rgba(14, 124, 102, 0.16);
 }
