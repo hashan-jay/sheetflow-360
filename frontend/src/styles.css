@@ -3865,6 +3865,47 @@ body.modal-open {
   .settings-page .sheet-sync-row .page-controls { flex-basis: auto; }
 }
 
+body {
+  background:
+    radial-gradient(900px 380px at 8% -8%, rgba(14, 124, 102, 0.08), transparent 55%),
+    #f4f0e8;
+}
+.topbar {
+  background: #172033;
+  border-bottom: 1px solid rgba(212, 175, 106, 0.35);
+}
+.command {
+  background: #fffdf8;
+  border: 1px solid #e6dfd2;
+  border-radius: 18px;
+  box-shadow: 0 12px 32px rgba(23, 32, 51, 0.05);
+}
+.command-head h2 { color: #172033; }
+.command-head p, .command-scope { color: #6d6458; }
+.page-controls .sheet-tally,
+.page-controls .primary {
+  background: #172033;
+  color: #fffdf8;
+  border-color: #172033;
+}
+.page-controls .live.on { background: #0e7c66; }
+.command .status-log {
+  border-color: #d4af6a;
+  background:
+    linear-gradient(180deg, rgba(212, 175, 106, 0.12), transparent 46%),
+    #172033;
+}
+.status-log-head { border-bottom-color: rgba(212, 175, 106, 0.35); background: rgba(212, 175, 106, 0.1); }
+.status-log-head strong, .status-log-head span { color: #f6edd8; }
+.pipeline-bar p { color: #172033; }
+.pipeline-type { background: #fffdf8; border-color: #e6dfd2; }
+.pipeline-card {
+  background: #fffdf8;
+  border: 1px solid #e6dfd2;
+  border-radius: 16px;
+}
+.pipeline-card h3, .pipeline-card header strong { color: #172033; }
+
 @media (prefers-reduced-motion: reduce) {
   .login-grid,
   .login-scan,
