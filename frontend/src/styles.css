@@ -4025,7 +4025,7 @@ button.stats-net.selected {
 }
 .widget-amount {
   margin-top: 8px;
-  font-size: 34px;
+  font-size: 26px;
   font-weight: 780;
   letter-spacing: -0.05em;
   text-shadow: 0 8px 18px color-mix(in srgb, currentColor 18%, transparent);
