@@ -1719,6 +1719,8 @@ td.bank-name, td.bank-account, td.payment-method { font-weight: 700; color: #0f2
 }
 
 .stats-head {
+  position: relative;
+  z-index: 6;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -1805,12 +1807,13 @@ td.bank-name, td.bank-account, td.payment-method { font-weight: 700; color: #0f2
   color: #0f766e;
 }
 
+.stats { overflow: visible; }
 .stats-brand-menu {
-  position: relative;
-  z-index: 5;
-  top: auto;
-  left: auto;
-  right: auto;
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
   width: 100%;
   box-sizing: border-box;
   margin: 4px 0 0;
