@@ -221,7 +221,7 @@ export default function App() {
                 )}
               </span>
             ))}
-            <button type="button" className="group-add" aria-label="Add group" onClick={() => { setGroupError(""); setAddStep("ask"); }}>+</button>
+            <button type="button" className="group-add" aria-label="Add group" title="Add group" onClick={() => { setGroupError(""); setAddStep("ask"); }}>+</button>
           </div>
         </div>
         <div className="top-actions">

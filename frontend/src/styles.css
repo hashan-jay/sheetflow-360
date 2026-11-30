@@ -668,7 +668,20 @@ button {
   cursor: pointer;
 }
 .group-switch button.is-selected { background: #fff; color: #0f172a; }
-.group-add { width: 32px; padding: 0; font-size: 20px; line-height: 1; }
+.group-add {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #16724a;
+  color: #fff;
+  font-size: 22px;
+  line-height: 1;
+  box-shadow: 0 6px 14px rgba(22, 114, 74, 0.35);
+}
+.group-add:hover { background: #1b8a59; }
+.group-add:focus-visible { outline: 2px solid #c5e6c0; outline-offset: 2px; }
 .group-name-field { display: flex; flex-direction: column; gap: 6px; margin: 12px 0; font-size: 12px; font-weight: 750; color: #475569; }
 .group-name-field input { height: 38px; border: 1px solid #dbe4ee; border-radius: 10px; padding: 0 10px; }
 .brand-home {
