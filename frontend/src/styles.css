@@ -4005,6 +4005,12 @@ button.stats-net.selected {
 .widget.selected .widget-label,
 .widget:hover .widget-label { color: #0e7c66; }
 .widget-amount.flat { color: #172033; }
+.widget { padding: 14px 16px 12px 18px; }
+.widget-label { font-size: 11px; letter-spacing: 0.08em; }
+.widget-amount { margin-top: 8px; font-size: 28px; font-weight: 750; }
+.widget-count { margin-top: 4px; font-size: 12px; color: #3d6b4a; }
+.widget-meter { height: 6px; margin-top: 12px; background: #d7eadc; }
+.widget-share { margin-top: 8px; font-size: 12px; color: #172033; }
 
 @media (prefers-reduced-motion: reduce) {
   .login-grid,
