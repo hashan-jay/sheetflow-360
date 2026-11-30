@@ -3962,7 +3962,7 @@ input, select, textarea {
 .stats-head { border-bottom-color: #c5e0cc; }
 .stats-head p, .stats-hint, .stats-net span, .widget-count { color: #3d6b4a; }
 .stats-brand-button, button.stats-net {
-  background: #ffffff;
+  background: #e7f6eb;
   border-color: #7dba8a;
   color: #3d6b4a;
 }
@@ -3978,7 +3978,7 @@ input, select, textarea {
 button.stats-net:hover,
 button.stats-net.is-hot,
 button.stats-net.selected {
-  background-color: #ffffff;
+  background-color: #d8f0df;
   border-color: #0e7c66;
   box-shadow: 0 0 0 3px rgba(14, 124, 102, 0.16);
 }
@@ -3987,13 +3987,13 @@ button.stats-net.selected {
 .stats-brand-menu button:hover,
 .stats-brand-menu button.is-selected { background: #f4f4f4; color: #0e7c66; }
 .widget {
-  background: #ffffff;
+  background: #e7f6eb;
   border-color: #c5e0cc;
 }
 .widget-label { color: #3d6b4a; }
 .widget-meter { background: #e8e8e8; }
 .widget.selected {
-  background: #ffffff;
+  background: #d8f0df;
   border-color: #0e7c66;
   box-shadow: 0 0 0 3px rgba(14, 124, 102, 0.16);
 }
