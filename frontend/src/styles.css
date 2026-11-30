@@ -3967,14 +3967,49 @@ input, select, textarea {
 .stats-head { border-bottom-color: #c5e0cc; }
 .stats-head p, .stats-hint, .stats-net span, .widget-count { color: #3d6b4a; }
 .stats-brand-button, button.stats-net {
-  background: #e7f6eb;
-  border-color: #7dba8a;
-  color: #3d6b4a;
+  position: relative;
+  height: auto;
+  min-height: 0;
+  padding: 28px 18px 14px;
+  border: 0;
+  border-radius: 28px;
+  background-color: #ffffff;
+  color: #5c6b7c;
+  text-align: left;
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, #0e7c66 22%, #e6edf2),
+    0 18px 40px rgba(15, 39, 68, 0.07);
 }
+.stats-brand-button::before, button.stats-net::before {
+  content: "";
+  position: absolute;
+  top: 14px;
+  left: 18px;
+  width: 46px;
+  height: 4px;
+  border-radius: 999px;
+  background: #0e7c66;
+}
+.stats-brand-button span, button.stats-net > span:first-of-type {
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.stats-brand-button strong, button.stats-net strong {
+  display: block;
+  margin-top: 6px;
+  color: #172033;
+  font-size: 22px;
+  letter-spacing: -0.04em;
+}
+button.stats-net strong.up { color: #15803d; }
+button.stats-net strong.down { color: #b91c1c; }
 .stats-brand-button {
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23172033' d='M1 1.5 6 6.5 11 1.5'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
-  background-position: right 14px center;
+  background-position: right 16px center;
+  background-color: #ffffff;
 }
 .stats-brand.is-open .stats-brand-button,
 .stats-brand-button:hover,
@@ -3983,9 +4018,10 @@ input, select, textarea {
 button.stats-net:hover,
 button.stats-net.is-hot,
 button.stats-net.selected {
-  background-color: #d8f0df;
-  border-color: #0e7c66;
-  box-shadow: 0 0 0 3px rgba(14, 124, 102, 0.16);
+  background-color: #ffffff;
+  box-shadow:
+    0 0 0 2px #0e7c66,
+    0 22px 44px rgba(14, 124, 102, 0.16);
 }
 .stats-brand-menu { background: #ffffff; border-color: #7dba8a; }
 .stats-brand-menu button { color: #172033; }
