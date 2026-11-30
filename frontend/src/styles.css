@@ -3991,26 +3991,29 @@ button.stats-net.selected {
 .stats-brand-menu button { color: #172033; }
 .stats-brand-menu button:hover,
 .stats-brand-menu button.is-selected { background: #f4f4f4; color: #0e7c66; }
+.widgets { gap: 14px; }
 .widget {
-  background: #e7f6eb;
-  border-color: #c5e0cc;
+  padding: 16px 16px 14px 18px;
+  border: 1px solid rgba(14, 124, 102, 0.16);
+  border-radius: 22px;
+  background:
+    linear-gradient(165deg, #ffffff 0%, #e7f6eb 72%);
+  box-shadow: 0 10px 24px rgba(15, 39, 68, 0.05);
 }
-.widget-label { color: #3d6b4a; }
-.widget-meter { background: #e8e8e8; }
+.widget::before { width: 5px; border-radius: 22px 0 0 22px; }
+.widget-label { color: #3d6b4a; font-size: 11px; letter-spacing: 0.1em; }
+.widget-amount { margin-top: 10px; font-size: 30px; font-weight: 760; letter-spacing: -0.04em; }
+.widget-amount.flat { color: #172033; }
+.widget-count { margin-top: 2px; font-size: 12px; color: #3d6b4a; }
+.widget-meter { height: 5px; margin-top: 14px; background: rgba(14, 124, 102, 0.12); }
+.widget-share { margin-top: 8px; font-size: 12px; color: #172033; }
 .widget.selected {
-  background: #d8f0df;
+  background: linear-gradient(165deg, #f4fbf6 0%, #d8f0df 78%);
   border-color: #0e7c66;
-  box-shadow: 0 0 0 3px rgba(14, 124, 102, 0.16);
+  box-shadow: 0 0 0 3px rgba(14, 124, 102, 0.16), 0 14px 28px rgba(14, 124, 102, 0.12);
 }
 .widget.selected .widget-label,
 .widget:hover .widget-label { color: #0e7c66; }
-.widget-amount.flat { color: #172033; }
-.widget { padding: 14px 16px 12px 18px; }
-.widget-label { font-size: 11px; letter-spacing: 0.08em; }
-.widget-amount { margin-top: 8px; font-size: 28px; font-weight: 750; }
-.widget-count { margin-top: 4px; font-size: 12px; color: #3d6b4a; }
-.widget-meter { height: 6px; margin-top: 12px; background: #d7eadc; }
-.widget-share { margin-top: 8px; font-size: 12px; color: #172033; }
 
 @media (prefers-reduced-motion: reduce) {
   .login-grid,
