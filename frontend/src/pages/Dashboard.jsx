@@ -333,15 +333,6 @@ export default function Dashboard({ group = "KABOOM77" }) {
     return statsFromRows((data?.rows || []).filter((row) => row.brand === statsBrand));
   }, [data, statsBrand]);
   const pulse = useStatPulse(stats);
-  const previewKey = focus;
-  const previewRows = useMemo(() => {
-    if (!previewKey) return [];
-    return (data?.rows || [])
-      .filter((row) => (statsBrand === "All" || row.brand === statsBrand) && matchesWidget(row, previewKey))
-      .slice()
-      .sort((left, right) => compareText(right.time, left.time))
-      .slice(0, 5);
-  }, [data, previewKey, statsBrand]);
   const rows = useMemo(() => {
     const source = (data?.rows || []).filter((row) => (focus ? matchesWidget(row, focus) : passesDropdown(row, status, type)) && matchesQuery(row, query));
     return sortRows(source, sortBy);
@@ -609,51 +600,6 @@ export default function Dashboard({ group = "KABOOM77" }) {
               );
             })}
           </div>
-          {previewKey && (
-            <div className="stats-preview">
-              <div className="stats-preview-head">
-                <strong>{widgetTitle(previewKey, widgets)}</strong>
-                <span>
-                  {Number(bucket(stats, previewKey).count).toLocaleString()} transactions
-                  {" · "}
-                  {money(bucket(stats, previewKey).amount)}
-                </span>
-              </div>
-              {previewRows.length === 0 ? (
-                <p className="stats-preview-empty">No {widgetTitle(previewKey, widgets).toLowerCase()} for this date.</p>
-              ) : (
-                <ul>
-                  {previewRows.map((row) => (
-                    <li key={`${row.brand}-${row.id}`}>
-                      <button type="button" onClick={() => openTransaction(row, setOpened)}>
-                        <span>{row.time}</span>
-                        <span>{row.username || row.name || "Unknown"}</span>
-                        <span className={amountTone(row.amount)}>{money(row.amount)}</span>
-                        <span>{row.type}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {Number(bucket(stats, previewKey).count) > previewRows.length && (
-                <button
-                  type="button"
-                  className="text-button stats-preview-more"
-                  onClick={() => {
-                    if (focus === previewKey) {
-                      tableRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-                      return;
-                    }
-                    const match = widgets.find((item) => item[0] === previewKey);
-                    if (previewKey === "net_completed") selectWidget("net_completed", "COMPLETED", "All types");
-                    else if (match) selectWidget(match[0], match[3], match[4]);
-                  }}
-                >
-                  List all {Number(bucket(stats, previewKey).count).toLocaleString()} in the table
-                </button>
-              )}
-            </div>
-          )}
           {brandSummary.length > 1 && (
             <div className="brand-chips">
               {brandSummary.map((item) => (
