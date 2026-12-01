@@ -23,6 +23,7 @@ from brands.views import (
     GroupListView,
     TallySystemBanksView,
     TransactionDetailView,
+    WithdrawApprovalView,
 )
 
 urlpatterns = [
@@ -44,6 +45,7 @@ urlpatterns = [
     path("google-sheet/sync/", GoogleSheetSyncView.as_view()),
     path("google-sheet/writes/", GoogleSheetWritesView.as_view()),
     path("sheet-pipeline/", SheetPipelineView.as_view()),
+    path("withdraw-approval/", WithdrawApprovalView.as_view()),
     path("sheet-analytics/", SheetAnalyticsView.as_view()),
     path("groups/", GroupListView.as_view()),
     path("system-settings/", SystemSettingsView.as_view()),

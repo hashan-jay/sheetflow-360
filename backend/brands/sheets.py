@@ -1664,6 +1664,122 @@ def repair_written_columns() -> int:
     return updated
 
 
+def withdraw_sheet_banks(item: Transaction) -> list[str]:
+    """Bank dropdown values from the withdraw section. Does not write anything."""
+    choices: list[str] = []
+    seen: set[str] = set()
+    for sheet in _group_sheets(item):
+        worksheet = _day_worksheet(sheet, item)
+        if worksheet is None:
+            continue
+        start = sheet.withdraw_start_row or DEFAULT_WITHDRAW_START
+        for name in _bank_dropdown(worksheet, start):
+            label = str(name).strip()
+            if label and label not in seen:
+                seen.add(label)
+                choices.append(label)
+    return choices
+
+
+def commit_approved_withdraw(item: Transaction, parts: list[dict]) -> dict:
+    """Write one approved withdraw, as one row or as saved split rows.
+
+    This does not turn withdrawal writing on. Rows that already contain a
+    transaction ID are left unchanged.
+    """
+    if item.type != "WITHDRAW" or item.status != "COMPLETED":
+        raise ValueError("Only a completed withdrawal can be sent.")
+    checked = _checked_parts(item, parts)
+    if len(checked) == 1:
+        choices = withdraw_sheet_banks(item)
+        matched = _match_bank(checked[0]["bank"], choices) if choices else ""
+        if not matched:
+            raise ValueError("This withdrawal's bank is not in the Google Sheet list.")
+        checked[0]["bank"] = matched
+    written_slots = []
+    for sheet in _group_sheets(item):
+        if SheetExport.objects.filter(transaction=item, slot=sheet.slot).exists():
+            continue
+        worksheet = _day_worksheet(sheet, item)
+        if worksheet is None or _sheet_is_locked(worksheet):
+            continue
+        start = sheet.withdraw_start_row or DEFAULT_WITHDRAW_START
+        end = sheet.withdraw_end_row or 0
+        if end < start:
+            end = start + 400
+        ids = worksheet.col_values(7)
+        if any(str(value).strip() == item.external_id for value in ids):
+            _remember([item], sheet.slot)
+            written_slots.append(sheet.slot)
+            continue
+        slots = _empty_slots(ids, start, end, len(checked))
+        if len(slots) < len(checked):
+            raise ValueError("The withdraw section does not have enough empty rows.")
+        _write_parts(worksheet, slots, item, checked)
+        _remember([item], sheet.slot)
+        written_slots.append(sheet.slot)
+    if not written_slots:
+        raise ValueError("No open Google Sheet could take this withdrawal.")
+    return {"slots": written_slots, "rows": len(checked)}
+
+
+def _checked_parts(item: Transaction, parts: list[dict]) -> list[dict]:
+    allowed = {"WITHDRAW", "TRANSFER IN + WITHDRAW"}
+    total = round(abs(float(item.amount)), 2)
+    cleaned = []
+    for part in parts:
+        bank = str(part.get("bank") or "").strip()
+        status = str(part.get("status") or "WITHDRAW").strip().upper()
+        if status == "TRANSFER IN + WITHDRAW":
+            status = "TRANSFER IN + WITHDRAW"
+        try:
+            amount = round(abs(float(part.get("amount"))), 2)
+        except (TypeError, ValueError):
+            raise ValueError("Each split needs an amount.")
+        if not bank:
+            raise ValueError("Each split needs a bank from the sheet.")
+        if status not in allowed:
+            raise ValueError("Each split must be WITHDRAW or TRANSFER IN + WITHDRAW.")
+        if amount <= 0:
+            raise ValueError("Each split amount must be greater than zero.")
+        cleaned.append({"bank": bank, "amount": amount, "status": status})
+    if not cleaned:
+        raise ValueError("Choose how this withdrawal should be written.")
+    if len(cleaned) > 10:
+        raise ValueError("A withdrawal can be split across 10 banks at most.")
+    spent = round(sum(part["amount"] for part in cleaned), 2)
+    if spent != total:
+        raise ValueError(f"The split amounts must add up to {total:.2f}.")
+    return cleaned
+
+
+def _group_sheets(item: Transaction):
+    group = item.brand.group or "KABOOM77"
+    return [
+        row for row in GoogleSheetSetting.objects.filter(group=group, slot__in=(1, 2, 3)).order_by("slot")
+        if (row.sheet_url or "").strip() and not row.blocked
+    ]
+
+
+def _day_worksheet(sheet, item: Transaction):
+    spreadsheet = _open_spreadsheet(normalize_google_sheet_id(sheet.sheet_url), sheet.group or "KABOOM77")
+    tabs = {str(worksheet.title).strip(): worksheet for worksheet in _worksheets(spreadsheet)}
+    return tabs.get(_tab_name(item))
+
+
+def _write_parts(worksheet, slots: list[int], item: Transaction, parts: list[dict]) -> None:
+    owner = _match_bank(item.brand.name, _owner_dropdown(worksheet))
+    ranges = []
+    for slot, part in zip(slots, parts):
+        amount = f"-{part['amount']:.2f}"
+        ranges.append({
+            "range": f"B{slot}:H{slot}",
+            "values": [[_when(item), part["bank"], (item.player_name or "").strip(), amount, part["status"], item.external_id, owner]],
+        })
+        ranges.append({"range": f"J{slot}", "values": [[item.username or ""]]})
+    worksheet.batch_update(ranges, value_input_option="USER_ENTERED")
+
+
 def clear_exports_for_tests() -> None:
     with db_transaction.atomic():
         SheetExport.objects.all().delete()

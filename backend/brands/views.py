@@ -15,12 +15,14 @@ from brands.sheets import (
     export_pending,
     public_status,
     clear_blocked_sheet,
+    commit_approved_withdraw,
     save_sheet_url,
     save_start_rows,
     set_sheet_auto_sync,
     set_sheet_blocked,
     set_sheet_writes,
     sync_brands_for_day,
+    withdraw_sheet_banks,
 )
 from brands.services import (
     bank_accounts,
@@ -181,12 +183,16 @@ class SheetPipelineView(APIView):
         pending = []
         written = []
         for item in received:
-            targets = _write_targets(item, sheets)
+            if item.type == "WITHDRAW" and item.status == "COMPLETED":
+                targets = [row for row in sheets]
+            else:
+                targets = _write_targets(item, sheets)
             exported = {mark.slot for mark in item.sheet_exports.all()}
             sent = [row for row in targets if row.slot in exported]
             waiting = [row for row in targets if row.slot not in exported]
             card = _pipeline_card(item, sent)
             card["unwritten"] = not (targets and not waiting)
+            card["approvable"] = item.type == "WITHDRAW" and bool(waiting)
             if targets and waiting:
                 pending.append(card)
             elif targets and not waiting:
@@ -214,7 +220,7 @@ class SheetPipelineView(APIView):
             "pending": {
                 "got": len(pending),
                 "total": target_count,
-                "rows": pending[:8],
+                "rows": pending[:40],
             },
             "written": {
                 "got": len(written),
@@ -222,6 +228,79 @@ class SheetPipelineView(APIView):
                 "rows": written[:8],
             },
         })
+
+
+class WithdrawApprovalView(APIView):
+    """Banks for a split, or one approved withdraw written by hand.
+
+    Automatic withdrawal writing stays off. This writes only the transaction
+    the user sends or finishes splitting.
+    """
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        item = _withdraw_for_request(request.query_params.get("id"), request.query_params.get("brand"), _chosen_group(request))
+        if item is None:
+            return Response({"detail": "That withdrawal was not found."}, status=404)
+        try:
+            banks = withdraw_sheet_banks(item)
+        except Exception as exc:
+            message = str(exc).splitlines()[0][:300] or "The sheet banks could not be read."
+            return Response({"detail": message}, status=502)
+        return Response({
+            "id": item.external_id,
+            "brand": item.brand.name,
+            "name": item.player_name or item.username,
+            "username": item.username,
+            "amount": f"{abs(item.amount):.2f}",
+            "banks": banks,
+        })
+
+    def post(self, request):
+        item = _withdraw_for_request(request.data.get("id"), request.data.get("brand"), _chosen_group(request))
+        if item is None:
+            return Response({"detail": "That withdrawal was not found."}, status=404)
+        action = str(request.data.get("action") or "").strip().lower()
+        if action == "send":
+            parts = [{"bank": _sheet_bank_label(item), "amount": f"{abs(item.amount):.2f}", "status": "WITHDRAW"}]
+        elif action == "split":
+            parts = request.data.get("parts") or []
+            if not isinstance(parts, list) or not 2 <= len(parts) <= 10:
+                return Response({"detail": "Split this withdrawal across 2 to 10 banks."}, status=400)
+        else:
+            return Response({"detail": "Choose Send or Split."}, status=400)
+        try:
+            if action == "split":
+                allowed = {name.strip() for name in withdraw_sheet_banks(item)}
+                for part in parts:
+                    if str(part.get("bank") or "").strip() not in allowed:
+                        return Response({"detail": "Choose a bank from the Google Sheet list."}, status=400)
+            result = commit_approved_withdraw(item, parts)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        except Exception as exc:
+            message = str(exc).splitlines()[0][:300] or "The withdrawal could not be written."
+            return Response({"detail": message}, status=502)
+        return Response(result)
+
+
+def _sheet_bank_label(item: Transaction) -> str:
+    bank = (item.bank_name or "").strip()
+    account = (item.bank_account_name or "").strip()
+    return " ".join(part for part in (bank, account) if part) or (item.method or "").strip()
+
+
+def _withdraw_for_request(external_id, brand_name, group: str):
+    key = str(external_id or "").strip()
+    brand = str(brand_name or "").strip()
+    if not key or not brand:
+        return None
+    return (
+        Transaction.objects.filter(external_id=key, brand__name=brand, brand__group=group, type="WITHDRAW")
+        .select_related("brand")
+        .first()
+    )
 
 
 def _show_in_received(item: Transaction) -> bool:

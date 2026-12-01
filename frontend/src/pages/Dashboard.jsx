@@ -903,10 +903,130 @@ const LEDGER_CARDS = [
   ["cash_out", "Cash out", "money"],
 ];
 
+function WithdrawSplitDialog({ row, onClose, onDone }) {
+  const [banks, setBanks] = useState([]);
+  const [count, setCount] = useState(2);
+  const [drafts, setDrafts] = useState(() => Array.from({ length: 2 }, () => ({ bank: "", amount: "", status: "WITHDRAW" })));
+  const [saved, setSaved] = useState([]);
+  const [loadError, setLoadError] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const total = Math.round(Math.abs(Number(row.amount) || 0) * 100);
+
+  useEffect(() => {
+    let cancel = false;
+    const params = new URLSearchParams({ id: row.id, brand: row.brand });
+    api(`/api/withdraw-approval/?${params.toString()}`)
+      .then((body) => { if (!cancel) setBanks(body.banks || []); })
+      .catch((error) => { if (!cancel) setLoadError(error.message); });
+    return () => { cancel = true; };
+  }, [row.id, row.brand]);
+
+  function resize(next) {
+    const size = Math.min(10, Math.max(2, Number(next) || 2));
+    setCount(size);
+    setDrafts((current) => Array.from({ length: size }, (_, index) => current[index] || { bank: "", amount: "", status: "WITHDRAW" }));
+    setSaved([]);
+    setSaveError("");
+  }
+
+  function savePart(index) {
+    const draft = drafts[index];
+    const cents = Math.round(Number(draft.amount) * 100);
+    if (!draft.bank) {
+      setSaveError("Choose a bank from the sheet.");
+      return;
+    }
+    if (!Number.isFinite(cents) || cents <= 0) {
+      setSaveError("Enter an amount greater than zero.");
+      return;
+    }
+    setSaveError("");
+    setSaved((current) => {
+      const next = current.filter((part) => part.index !== index);
+      next.push({ index, bank: draft.bank, amount: (cents / 100).toFixed(2), status: draft.status, cents });
+      return next;
+    });
+  }
+
+  const savedCents = saved.reduce((sum, part) => sum + part.cents, 0);
+  const remaining = (total - savedCents) / 100;
+  const ready = saved.length === count && savedCents === total;
+
+  async function proceed() {
+    setBusy(true);
+    setSaveError("");
+    try {
+      await api("/api/withdraw-approval/", {
+        method: "POST",
+        body: {
+          id: row.id,
+          brand: row.brand,
+          action: "split",
+          parts: saved.sort((left, right) => left.index - right.index).map((part) => ({
+            bank: part.bank,
+            amount: part.amount,
+            status: part.status,
+          })),
+        },
+      });
+      onDone();
+    } catch (error) {
+      setSaveError(error.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
+      <div className="modal withdraw-split" role="dialog" aria-modal="true" aria-labelledby="withdraw-split-title">
+        <h2 id="withdraw-split-title">Split {row.name}</h2>
+        <p>{row.id} · {row.amount} · remaining {remaining.toFixed(2)}</p>
+        {loadError && <p className="pipeline-action-error">{loadError}</p>}
+        <label className="group-name-field">
+          How many banks
+          <input type="number" min="2" max="10" value={count} onChange={(event) => resize(event.target.value)} />
+        </label>
+        {drafts.map((draft, index) => (
+          <div className="withdraw-part" key={index}>
+            <select value={draft.bank} onChange={(event) => setDrafts((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, bank: event.target.value } : item))}>
+              <option value="">Bank</option>
+              {banks.map((bank) => <option key={bank} value={bank}>{bank}</option>)}
+            </select>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="Amount"
+              value={draft.amount}
+              onChange={(event) => setDrafts((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, amount: event.target.value } : item))}
+            />
+            <select value={draft.status} onChange={(event) => setDrafts((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, status: event.target.value } : item))}>
+              <option value="WITHDRAW">WITHDRAW</option>
+              <option value="TRANSFER IN + WITHDRAW">TRANSFER IN + WITHDRAW</option>
+            </select>
+            <button type="button" onClick={() => savePart(index)}>{saved.some((part) => part.index === index) ? "Saved" : "Save"}</button>
+          </div>
+        ))}
+        {saveError && <p className="pipeline-action-error">{saveError}</p>}
+        <div className="logout-actions">
+          <button type="button" className="modal-close" onClick={onClose} disabled={busy}>Cancel</button>
+          <button type="button" className="logout-yes" onClick={proceed} disabled={!ready || busy}>Write split</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
   const [board, setBoard] = useState(null);
   const [kind, setKind] = useState("ALL");
   const [freshWritten, setFreshWritten] = useState(() => new Set());
+  const [splitRow, setSplitRow] = useState(null);
+  const [busyId, setBusyId] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [acted, setActed] = useState(0);
   const seenWritten = useRef(new Map());
   const primed = useRef(false);
 
@@ -943,7 +1063,20 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
       cancel = true;
       window.clearInterval(timer);
     };
-  }, [date, live, revision, kind, group]);
+  }, [date, live, revision, kind, group, acted]);
+
+  async function sendRow(row) {
+    setBusyId(`${row.brand}-${row.id}`);
+    setActionError("");
+    try {
+      await api("/api/withdraw-approval/", { method: "POST", body: { id: row.id, brand: row.brand, action: "send" } });
+      setActed((value) => value + 1);
+    } catch (error) {
+      setActionError(error.message);
+    } finally {
+      setBusyId("");
+    }
+  }
 
   const received = board?.received || { got: 0, total: 0, rows: [] };
   const pending = board?.pending || { got: 0, total: 0, rows: [] };
@@ -988,6 +1121,9 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         rows={pending.rows}
         mark="waiting"
         empty="No transactions are waiting to be written."
+        busyId={busyId}
+        onSend={sendRow}
+        onSplit={setSplitRow}
       />
       <PipelineColumn
         tone="written"
@@ -1001,11 +1137,22 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         freshIds={freshWritten}
         empty="No transactions have been written for this date."
       />
+      {actionError && <p className="pipeline-action-error">{actionError}</p>}
+      {splitRow && (
+        <WithdrawSplitDialog
+          row={splitRow}
+          onClose={() => setSplitRow(null)}
+          onDone={() => {
+            setSplitRow(null);
+            setActed((value) => value + 1);
+          }}
+        />
+      )}
     </section>
   );
 }
 
-function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, mark, freshIds }) {
+function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, mark, freshIds, busyId, onSend, onSplit }) {
   const share = total > 0 ? Math.min(100, Math.round((got / total) * 100)) : 0;
   return (
     <article className={`pipeline-card is-${tone}`}>
@@ -1034,6 +1181,12 @@ function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, ma
               <span className="pipeline-name">{row.name}</span>
               <strong className="pipeline-amount">{row.amount}</strong>
               <em className={row.type === "WITHDRAW" ? "is-withdraw" : ""}>{row.type}</em>
+              {row.approvable && (
+                <span className="pipeline-actions">
+                  <button type="button" disabled={busyId === `${row.brand}-${row.id}`} onClick={() => onSend(row)}>Send</button>
+                  <button type="button" disabled={busyId === `${row.brand}-${row.id}`} onClick={() => onSplit(row)}>Split</button>
+                </span>
+              )}
             </li>
           ))}
         </ul>
