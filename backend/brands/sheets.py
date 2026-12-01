@@ -5,6 +5,7 @@ The spreadsheet must be shared with the service account as Editor.
 """
 from __future__ import annotations
 
+import json
 import logging
 import re
 import threading
@@ -1663,6 +1664,66 @@ def repair_written_columns() -> int:
 
 def withdraw_sheet_banks(item: Transaction) -> list[str]:
     """Bank dropdown values from the withdraw section. Does not write anything."""
+    group = item.brand.group or "KABOOM77"
+    cached = _cached_banks(group)
+    now = time.monotonic()
+    fresh = _bank_list_cache.get(group)
+    if fresh and now - fresh[0] < 600 and fresh[1]:
+        return list(fresh[1])
+    if _quota_paused() and cached:
+        return cached
+    try:
+        choices = _read_withdraw_banks(item)
+    except Exception as exc:
+        if "quota" in str(exc).lower():
+            _pause_for_quota()
+            if cached:
+                return cached
+            raise ValueError("Google Sheets is busy. Wait a minute, then open Split or send again.") from exc
+        raise
+    if choices:
+        _bank_list_cache[group] = (now, choices)
+        _store_banks(group, choices)
+        return choices
+    if cached:
+        return cached
+    return []
+
+
+_bank_list_cache: dict[str, tuple[float, list[str]]] = {}
+
+
+def _bank_cache_path() -> Path:
+    return Path(settings.BASE_DIR) / "withdraw-bank-cache.json"
+
+
+def _cached_banks(group: str) -> list[str]:
+    fresh = _bank_list_cache.get(group)
+    if fresh and fresh[1]:
+        return list(fresh[1])
+    try:
+        saved = json.loads(_bank_cache_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    names = saved.get(group) if isinstance(saved, dict) else None
+    if not isinstance(names, list):
+        return []
+    return [str(name).strip() for name in names if str(name).strip()]
+
+
+def _store_banks(group: str, choices: list[str]) -> None:
+    path = _bank_cache_path()
+    try:
+        saved = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        saved = {}
+    if not isinstance(saved, dict):
+        saved = {}
+    saved[group] = choices
+    path.write_text(json.dumps(saved), encoding="utf-8")
+
+
+def _read_withdraw_banks(item: Transaction) -> list[str]:
     choices: list[str] = []
     seen: set[str] = set()
     for sheet in _group_sheets(item):

@@ -245,9 +245,13 @@ class WithdrawApprovalView(APIView):
             return Response({"detail": "That withdrawal was not found."}, status=404)
         try:
             banks = withdraw_sheet_banks(item)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=503)
         except Exception as exc:
-            message = str(exc).splitlines()[0][:300] or "The sheet banks could not be read."
-            return Response({"detail": message}, status=502)
+            message = str(exc).splitlines()[0][:300]
+            if "quota" in message.lower():
+                message = "Google Sheets is busy. Wait a minute, then open Split or send again."
+            return Response({"detail": message or "The sheet banks could not be read."}, status=503)
         return Response({
             "id": item.external_id,
             "brand": item.brand.name,
