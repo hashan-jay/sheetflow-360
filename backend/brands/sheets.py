@@ -389,7 +389,7 @@ def _sync_brands_for_day(day, slot: int, group: str = "KABOOM77") -> dict:
             _enabled_types(row),
             row.withdraw_start_row or DEFAULT_WITHDRAW_START,
             row.deposits_enabled,
-            row.withdrawals_enabled,
+            False,
             row.deposit_end_row or 0,
             row.withdraw_end_row or 0,
         )
@@ -411,7 +411,7 @@ def _sync_brands_for_day(day, slot: int, group: str = "KABOOM77") -> dict:
         row.withdraw_start_row or DEFAULT_WITHDRAW_START,
         slot,
         write_deposits=row.deposits_enabled,
-        write_withdrawals=row.withdrawals_enabled,
+        write_withdrawals=False,
         deposit_end=row.deposit_end_row or 0,
         withdraw_end=row.withdraw_end_row or 0,
     )
@@ -434,8 +434,7 @@ def _sync_brands_for_day(day, slot: int, group: str = "KABOOM77") -> dict:
     held = []
     if not row.deposits_enabled:
         held.append("deposits")
-    if not row.withdrawals_enabled:
-        held.append("withdrawals")
+    detail += " Withdrawals are written only after Send or Split in Processing to the sheet."
     if held:
         detail += f" No new {' or '.join(held)} were written because that writing is disabled."
     GoogleSheetSetting.objects.filter(pk=row.pk).update(
@@ -586,7 +585,7 @@ def _export_pending(limit: int, only_slot: int | None = None, group: str | None 
                 withdraw_start,
                 row.slot,
                 write_deposits=row.deposits_enabled,
-                write_withdrawals=row.withdrawals_enabled,
+                write_withdrawals=False,
                 deposit_end=row.deposit_end_row or 0,
                 withdraw_end=row.withdraw_end_row or 0,
             )
@@ -604,12 +603,10 @@ def _export_pending(limit: int, only_slot: int | None = None, group: str | None 
 
 
 def _enabled_types(row: GoogleSheetSetting) -> list[str]:
-    types = []
+    """Automatic writing and Sync send deposits only. Withdrawals stay for Send or Split."""
     if row.deposits_enabled:
-        types.append("DEPOSIT")
-    if row.withdrawals_enabled:
-        types.append("WITHDRAW")
-    return types
+        return ["DEPOSIT"]
+    return []
 
 
 def _pending_for_sheet(slot: int, limit: int, types: list[str] | None = None, group: str = "KABOOM77") -> list[Transaction]:
