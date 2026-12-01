@@ -3928,8 +3928,36 @@ body {
 .pipeline-card { padding: 10px 12px 8px; border-radius: 14px; }
 .pipeline-card header strong { font-size: 18px; }
 .pipeline-meter { height: 6px; margin-top: 8px; }
-.pipeline-sheet { display: flex; flex-direction: column; gap: 2px; color: #3d6b4a; font-size: 11px; font-weight: 800; }
-.pipeline-sheet select { min-width: 220px; height: 34px; }
+.pipeline-sheet {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 4px 4px 4px 14px;
+  border: 1px solid #e6edf2;
+  border-radius: 999px;
+  background: #fff;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.04);
+}
+.pipeline-sheet select {
+  min-width: 280px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 28px 0 12px;
+  background: #0f172a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23ffffff' d='M1 1.5 6 6.5 11 1.5'/%3E%3C/svg%3E") no-repeat right 12px center;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: none;
+  appearance: none;
+}
 .pipeline-card ul {
   max-height: 280px;
   overflow-x: hidden;
@@ -3991,6 +4019,20 @@ input, select, textarea {
   background: #ffffff;
   border-color: #c5e0cc;
   color: #172033;
+}
+.pipeline-sheet select {
+  min-width: 280px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  padding: 0 28px 0 12px;
+  background: #0f172a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath fill='%23ffffff' d='M1 1.5 6 6.5 11 1.5'/%3E%3C/svg%3E") no-repeat right 12px center;
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0;
+  text-transform: none;
+  appearance: none;
 }
 .primary, .logout-yes { background: #172033; border-color: #172033; color: #ffffff; }
 .settings-edit { border-color: #0e7c66; color: #0e7c66; background: #ffffff; }
