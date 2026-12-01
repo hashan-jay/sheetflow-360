@@ -268,11 +268,12 @@ class WithdrawApprovalView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        item = _withdraw_for_request(request.query_params.get("id"), request.query_params.get("brand"), _chosen_group(request))
-        if item is None:
+        group = _chosen_group(request)
+        item = _withdraw_for_request(request.query_params.get("id"), request.query_params.get("brand"), group)
+        if request.query_params.get("id") and item is None:
             return Response({"detail": "That withdrawal was not found."}, status=404)
         try:
-            banks = withdraw_sheet_banks(item)
+            banks = withdraw_sheet_banks(item, group=group, slot=request.query_params.get("sheet"))
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=503)
         except Exception as exc:
@@ -281,11 +282,11 @@ class WithdrawApprovalView(APIView):
                 message = "Google Sheets is busy. Wait a minute, then open Split or send again."
             return Response({"detail": message or "The sheet banks could not be read."}, status=503)
         return Response({
-            "id": item.external_id,
-            "brand": item.brand.name,
-            "name": item.player_name or item.username,
-            "username": item.username,
-            "amount": f"{abs(item.amount):.2f}",
+            "id": item.external_id if item else "",
+            "brand": item.brand.name if item else "",
+            "name": (item.player_name or item.username) if item else "",
+            "username": item.username if item else "",
+            "amount": f"{abs(item.amount):.2f}" if item else "",
             "banks": banks,
         })
 
@@ -297,12 +298,14 @@ class WithdrawApprovalView(APIView):
         parts = request.data.get("parts") or []
         if action != "split" or not isinstance(parts, list) or not 1 <= len(parts) <= 15:
             return Response({"detail": "Choose 1 to 15 banks from the sheet."}, status=400)
+        group = _chosen_group(request)
+        slot = request.data.get("sheet")
         try:
-            allowed = {name.strip() for name in withdraw_sheet_banks(item)}
+            allowed = {name.strip() for name in withdraw_sheet_banks(item, group=group, slot=slot)}
             for part in parts:
                 if str(part.get("bank") or "").strip() not in allowed:
                     return Response({"detail": "Choose a bank from the Google Sheet list."}, status=400)
-            result = commit_approved_withdraw(item, parts)
+            result = commit_approved_withdraw(item, parts, slot=slot)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=400)
         except Exception as exc:

@@ -903,8 +903,8 @@ const LEDGER_CARDS = [
   ["cash_out", "Cash out", "money"],
 ];
 
-function WithdrawSplitDialog({ row, onClose, onDone }) {
-  const [banks, setBanks] = useState([]);
+function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }) {
+  const [banks, setBanks] = useState(preloaded);
   const [count, setCount] = useState(1);
   const [drafts, setDrafts] = useState(() => [{ bank: "", amount: "", status: "WITHDRAW" }]);
   const [saved, setSaved] = useState([]);
@@ -916,11 +916,12 @@ function WithdrawSplitDialog({ row, onClose, onDone }) {
   useEffect(() => {
     let cancel = false;
     const params = new URLSearchParams({ id: row.id, brand: row.brand });
+    if (sheetSlot) params.set("sheet", sheetSlot);
     api(`/api/withdraw-approval/?${params.toString()}`)
-      .then((body) => { if (!cancel) setBanks(body.banks || []); })
+      .then((body) => { if (!cancel && body.banks?.length) setBanks(body.banks); })
       .catch((error) => { if (!cancel) setLoadError(error.message); });
     return () => { cancel = true; };
-  }, [row.id, row.brand]);
+  }, [row.id, row.brand, sheetSlot]);
 
   function resize(next) {
     const size = Math.min(15, Math.max(1, Number(next) || 1));
@@ -962,6 +963,7 @@ function WithdrawSplitDialog({ row, onClose, onDone }) {
         body: {
           id: row.id,
           brand: row.brand,
+          sheet: sheetSlot,
           action: "split",
           parts: saved.sort((left, right) => left.index - right.index).map((part) => ({
             bank: part.bank,
@@ -1023,6 +1025,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
   const [board, setBoard] = useState(null);
   const [kind, setKind] = useState("ALL");
   const [sheetSlot, setSheetSlot] = useState("");
+  const [sheetBanks, setSheetBanks] = useState([]);
   const [freshWritten, setFreshWritten] = useState(() => new Set());
   const [splitRow, setSplitRow] = useState(null);
   const [acted, setActed] = useState(0);
@@ -1065,6 +1068,16 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
       window.clearInterval(timer);
     };
   }, [date, live, revision, kind, group, acted, sheetSlot]);
+
+  useEffect(() => {
+    if (!sheetSlot) return undefined;
+    let cancel = false;
+    const params = new URLSearchParams({ sheet: sheetSlot, group });
+    api(`/api/withdraw-approval/?${params.toString()}`)
+      .then((body) => { if (!cancel) setSheetBanks(body.banks || []); })
+      .catch(() => {});
+    return () => { cancel = true; };
+  }, [sheetSlot, group]);
 
   const received = board?.received || { got: 0, total: 0, rows: [] };
   const pending = board?.pending || { got: 0, total: 0, rows: [] };
@@ -1134,6 +1147,8 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
       {splitRow && (
         <WithdrawSplitDialog
           row={splitRow}
+          sheetSlot={sheetSlot}
+          preloaded={sheetBanks}
           onClose={() => setSplitRow(null)}
           onDone={() => {
             setSplitRow(null);

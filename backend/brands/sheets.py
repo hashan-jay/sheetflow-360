@@ -1708,32 +1708,39 @@ def _read_sheet_presence(sheet: GoogleSheetSetting, day) -> dict:
     return {"ok": True, "deposits": deposits, "withdraws": withdraws}
 
 
-def withdraw_sheet_banks(item: Transaction) -> list[str]:
-    """Bank dropdown values from the withdraw section. Does not write anything."""
-    group = item.brand.group or "KABOOM77"
-    cached = _cached_banks(group)
+def withdraw_sheet_banks(item: Transaction | None = None, group: str | None = None, slot=None) -> list[str]:
+    """Bank dropdown values from one sheet's withdraw section, plus Other."""
+    group = group or (item.brand.group if item is not None else "KABOOM77")
+    slot_number = int(slot) if str(slot or "").isdigit() else None
+    key = f"{group}:{slot_number or 0}"
+    cached = _cached_banks(key)
     now = time.monotonic()
-    fresh = _bank_list_cache.get(group)
+    fresh = _bank_list_cache.get(key)
     if fresh and now - fresh[0] < 600 and fresh[1]:
-        return list(fresh[1])
+        return _with_other(list(fresh[1]))
     if _quota_paused() and cached:
-        return cached
+        return _with_other(cached)
     try:
-        choices = _read_withdraw_banks(item)
+        choices = _read_withdraw_banks(group, slot_number)
     except Exception as exc:
         if "quota" in str(exc).lower():
             _pause_for_quota()
             if cached:
-                return cached
+                return _with_other(cached)
             raise ValueError("Google Sheets is busy. Wait a minute, then open Split or send again.") from exc
         raise
     if choices:
-        _bank_list_cache[group] = (now, choices)
-        _store_banks(group, choices)
-        return choices
+        _bank_list_cache[key] = (now, choices)
+        _store_banks(key, choices)
+        return _with_other(choices)
     if cached:
-        return cached
-    return []
+        return _with_other(cached)
+    return _with_other([])
+
+
+def _with_other(choices: list[str]) -> list[str]:
+    names = [name for name in choices if name.strip().upper() != "OTHER"]
+    return names + ["OTHER"]
 
 
 _bank_list_cache: dict[str, tuple[float, list[str]]] = {}
@@ -1769,23 +1776,29 @@ def _store_banks(group: str, choices: list[str]) -> None:
     path.write_text(json.dumps(saved), encoding="utf-8")
 
 
-def _read_withdraw_banks(item: Transaction) -> list[str]:
+def _read_withdraw_banks(group: str, slot: int | None) -> list[str]:
     choices: list[str] = []
     seen: set[str] = set()
-    for sheet in _group_sheets(item):
-        worksheet = _day_worksheet(sheet, item)
-        if worksheet is None:
-            continue
+    sheets = [
+        row for row in GoogleSheetSetting.objects.filter(group=group, slot__in=(1, 2, 3)).order_by("slot")
+        if (row.sheet_url or "").strip() and not row.blocked and (slot is None or row.slot == slot)
+    ]
+    for sheet in sheets:
+        spreadsheet = _open_spreadsheet(normalize_google_sheet_id(sheet.sheet_url), sheet.group or "KABOOM77")
         start = sheet.withdraw_start_row or DEFAULT_WITHDRAW_START
-        for name in _bank_dropdown(worksheet, start):
-            label = str(name).strip()
-            if label and label not in seen:
-                seen.add(label)
-                choices.append(label)
+        for worksheet in _worksheets(spreadsheet):
+            found = [str(name).strip() for name in _bank_dropdown(worksheet, start) if str(name).strip()]
+            if not found:
+                continue
+            for label in found:
+                if label not in seen:
+                    seen.add(label)
+                    choices.append(label)
+            break
     return choices
 
 
-def commit_approved_withdraw(item: Transaction, parts: list[dict]) -> dict:
+def commit_approved_withdraw(item: Transaction, parts: list[dict], slot=None) -> dict:
     """Write one approved withdraw, as one row or as saved split rows.
 
     This does not turn withdrawal writing on. Rows that already contain a
@@ -1794,22 +1807,24 @@ def commit_approved_withdraw(item: Transaction, parts: list[dict]) -> dict:
     if item.type != "WITHDRAW" or item.status != "COMPLETED":
         raise ValueError("Only a completed withdrawal can be sent.")
     checked = _checked_parts(item, parts)
-    if len(checked) == 1:
-        choices = withdraw_sheet_banks(item)
+    if len(checked) == 1 and checked[0]["bank"].upper() != "OTHER":
+        choices = withdraw_sheet_banks(item, slot=slot)
         if checked[0]["bank"] not in choices:
             matched = _match_bank(checked[0]["bank"], choices) if choices else ""
             if not matched:
                 raise ValueError("This withdrawal's bank is not in the Google Sheet list.")
             checked[0]["bank"] = matched
+    slot_number = int(slot) if str(slot or "").isdigit() else None
+    sheets = [row for row in _group_sheets(item) if slot_number is None or row.slot == slot_number]
     written_slots = []
-    for sheet in _group_sheets(item):
+    for sheet in sheets:
         worksheet = _day_worksheet(sheet, item)
         if worksheet is None or _sheet_is_locked(worksheet):
             continue
         start = sheet.withdraw_start_row or DEFAULT_WITHDRAW_START
         end = sheet.withdraw_end_row or 0
         if end < start:
-            end = start + 400
+            end = 1200 if start == 1000 else start + 200
         ids = worksheet.col_values(7)
         start = sheet.withdraw_start_row or DEFAULT_WITHDRAW_START
         already = {
