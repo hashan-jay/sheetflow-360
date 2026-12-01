@@ -1662,6 +1662,52 @@ def repair_written_columns() -> int:
     return updated
 
 
+def sheet_presence(sheet: GoogleSheetSetting, day) -> dict:
+    """Transaction IDs actually present on one sheet tab, split by section.
+
+    The result is cached for a minute so the pipeline does not read Google on every refresh.
+    """
+    key = (sheet.pk, day.isoformat())
+    now = time.monotonic()
+    cached = _sheet_presence_cache.get(key)
+    if cached and now - cached[0] < 60:
+        return cached[1]
+    if _quota_paused() and cached:
+        return cached[1]
+    try:
+        result = _read_sheet_presence(sheet, day)
+    except Exception as exc:
+        if "quota" in str(exc).lower():
+            _pause_for_quota()
+        if cached:
+            return cached[1]
+        return {"ok": False, "deposits": set(), "withdraws": set()}
+    _sheet_presence_cache[key] = (now, result)
+    return result
+
+
+_sheet_presence_cache: dict[tuple, tuple[float, dict]] = {}
+
+
+def _read_sheet_presence(sheet: GoogleSheetSetting, day) -> dict:
+    spreadsheet = _open_spreadsheet(normalize_google_sheet_id(sheet.sheet_url), sheet.group or "KABOOM77")
+    worksheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == str(day.day)), None)
+    deposits: set[str] = set()
+    withdraws: set[str] = set()
+    if worksheet is None:
+        return {"ok": True, "deposits": deposits, "withdraws": withdraws}
+    start = sheet.withdraw_start_row or DEFAULT_WITHDRAW_START
+    for index, value in enumerate(worksheet.col_values(7), start=1):
+        key = str(value).strip()
+        if not key:
+            continue
+        if index >= start:
+            withdraws.add(key)
+        else:
+            deposits.add(key)
+    return {"ok": True, "deposits": deposits, "withdraws": withdraws}
+
+
 def withdraw_sheet_banks(item: Transaction) -> list[str]:
     """Bank dropdown values from the withdraw section. Does not write anything."""
     group = item.brand.group or "KABOOM77"
@@ -1757,8 +1803,6 @@ def commit_approved_withdraw(item: Transaction, parts: list[dict]) -> dict:
             checked[0]["bank"] = matched
     written_slots = []
     for sheet in _group_sheets(item):
-        if SheetExport.objects.filter(transaction=item, slot=sheet.slot).exists():
-            continue
         worksheet = _day_worksheet(sheet, item)
         if worksheet is None or _sheet_is_locked(worksheet):
             continue
@@ -1767,7 +1811,13 @@ def commit_approved_withdraw(item: Transaction, parts: list[dict]) -> dict:
         if end < start:
             end = start + 400
         ids = worksheet.col_values(7)
-        if any(str(value).strip() == item.external_id for value in ids):
+        start = sheet.withdraw_start_row or DEFAULT_WITHDRAW_START
+        already = {
+            str(value).strip()
+            for index, value in enumerate(ids, start=1)
+            if index >= start and str(value).strip()
+        }
+        if item.external_id in already:
             _remember([item], sheet.slot)
             written_slots.append(sheet.slot)
             continue

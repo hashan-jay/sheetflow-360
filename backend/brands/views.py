@@ -22,6 +22,7 @@ from brands.sheets import (
     set_sheet_blocked,
     set_sheet_writes,
     sync_brands_for_day,
+    sheet_presence,
     withdraw_sheet_banks,
 )
 from brands.services import (
@@ -185,11 +186,30 @@ class SheetPipelineView(APIView):
         latest = []
         pending = []
         written = []
+        presence = sheet_presence(selected, day) if selected is not None else {"ok": False, "deposits": set(), "withdraws": set()}
         for item in received:
             if item.type == "WITHDRAW" and item.status == "COMPLETED":
                 targets = [row for row in sheets]
             else:
                 targets = _write_targets(item, sheets)
+            if presence["ok"]:
+                found = item.external_id in (presence["withdraws"] if item.type == "WITHDRAW" else presence["deposits"])
+                card = _pipeline_card(item, sheets if found else [])
+                card["unwritten"] = not found
+                card["approvable"] = item.type == "WITHDRAW" and item.status == "COMPLETED" and not found
+                if found:
+                    written.append(card)
+                elif targets:
+                    pending.append(card)
+                elif _show_in_received(item):
+                    latest.append(card)
+                continue
+            if item.type == "WITHDRAW" and item.status == "COMPLETED":
+                card = _pipeline_card(item, [])
+                card["unwritten"] = True
+                card["approvable"] = True
+                pending.append(card)
+                continue
             exported = {mark.slot for mark in item.sheet_exports.all()}
             sent = [row for row in targets if row.slot in exported]
             waiting = [row for row in targets if row.slot not in exported]
