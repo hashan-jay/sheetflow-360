@@ -3890,6 +3890,11 @@ body {
   color: #ffffff;
   border-color: #172033;
 }
+.page-controls .primary {
+  background: #0e7c66;
+  border-color: #0e7c66;
+  color: #ffffff;
+}
 .page-controls .live.on { background: #0e7c66; }
 .command .status-log {
   border-color: #7dba8a;
