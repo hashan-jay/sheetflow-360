@@ -262,20 +262,14 @@ class WithdrawApprovalView(APIView):
         if item is None:
             return Response({"detail": "That withdrawal was not found."}, status=404)
         action = str(request.data.get("action") or "").strip().lower()
-        if action == "send":
-            parts = [{"bank": _sheet_bank_label(item), "amount": f"{abs(item.amount):.2f}", "status": "WITHDRAW"}]
-        elif action == "split":
-            parts = request.data.get("parts") or []
-            if not isinstance(parts, list) or not 2 <= len(parts) <= 10:
-                return Response({"detail": "Split this withdrawal across 2 to 10 banks."}, status=400)
-        else:
-            return Response({"detail": "Choose Send or Split."}, status=400)
+        parts = request.data.get("parts") or []
+        if action != "split" or not isinstance(parts, list) or not 1 <= len(parts) <= 15:
+            return Response({"detail": "Choose 1 to 15 banks from the sheet."}, status=400)
         try:
-            if action == "split":
-                allowed = {name.strip() for name in withdraw_sheet_banks(item)}
-                for part in parts:
-                    if str(part.get("bank") or "").strip() not in allowed:
-                        return Response({"detail": "Choose a bank from the Google Sheet list."}, status=400)
+            allowed = {name.strip() for name in withdraw_sheet_banks(item)}
+            for part in parts:
+                if str(part.get("bank") or "").strip() not in allowed:
+                    return Response({"detail": "Choose a bank from the Google Sheet list."}, status=400)
             result = commit_approved_withdraw(item, parts)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=400)

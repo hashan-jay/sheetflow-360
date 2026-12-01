@@ -905,8 +905,8 @@ const LEDGER_CARDS = [
 
 function WithdrawSplitDialog({ row, onClose, onDone }) {
   const [banks, setBanks] = useState([]);
-  const [count, setCount] = useState(2);
-  const [drafts, setDrafts] = useState(() => Array.from({ length: 2 }, () => ({ bank: "", amount: "", status: "WITHDRAW" })));
+  const [count, setCount] = useState(1);
+  const [drafts, setDrafts] = useState(() => [{ bank: "", amount: "", status: "WITHDRAW" }]);
   const [saved, setSaved] = useState([]);
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -923,7 +923,7 @@ function WithdrawSplitDialog({ row, onClose, onDone }) {
   }, [row.id, row.brand]);
 
   function resize(next) {
-    const size = Math.min(10, Math.max(2, Number(next) || 2));
+    const size = Math.min(15, Math.max(1, Number(next) || 1));
     setCount(size);
     setDrafts((current) => Array.from({ length: size }, (_, index) => current[index] || { bank: "", amount: "", status: "WITHDRAW" }));
     setSaved([]);
@@ -986,7 +986,7 @@ function WithdrawSplitDialog({ row, onClose, onDone }) {
         {loadError && <p className="pipeline-action-error">{loadError}</p>}
         <label className="group-name-field">
           How many banks
-          <input type="number" min="2" max="10" value={count} onChange={(event) => resize(event.target.value)} />
+          <input type="number" min="1" max="15" value={count} onChange={(event) => resize(event.target.value)} />
         </label>
         {drafts.map((draft, index) => (
           <div className="withdraw-part" key={index}>
@@ -1024,8 +1024,6 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
   const [kind, setKind] = useState("ALL");
   const [freshWritten, setFreshWritten] = useState(() => new Set());
   const [splitRow, setSplitRow] = useState(null);
-  const [busyId, setBusyId] = useState("");
-  const [actionError, setActionError] = useState("");
   const [acted, setActed] = useState(0);
   const seenWritten = useRef(new Map());
   const primed = useRef(false);
@@ -1064,19 +1062,6 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
       window.clearInterval(timer);
     };
   }, [date, live, revision, kind, group, acted]);
-
-  async function sendRow(row) {
-    setBusyId(`${row.brand}-${row.id}`);
-    setActionError("");
-    try {
-      await api("/api/withdraw-approval/", { method: "POST", body: { id: row.id, brand: row.brand, action: "send" } });
-      setActed((value) => value + 1);
-    } catch (error) {
-      setActionError(error.message);
-    } finally {
-      setBusyId("");
-    }
-  }
 
   const received = board?.received || { got: 0, total: 0, rows: [] };
   const pending = board?.pending || { got: 0, total: 0, rows: [] };
@@ -1121,8 +1106,6 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         rows={pending.rows}
         mark="waiting"
         empty="No transactions are waiting to be written."
-        busyId={busyId}
-        onSend={sendRow}
         onSplit={setSplitRow}
       />
       <PipelineColumn
@@ -1137,7 +1120,6 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         freshIds={freshWritten}
         empty="No transactions have been written for this date."
       />
-      {actionError && <p className="pipeline-action-error">{actionError}</p>}
       {splitRow && (
         <WithdrawSplitDialog
           row={splitRow}
@@ -1152,7 +1134,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
   );
 }
 
-function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, mark, freshIds, busyId, onSend, onSplit }) {
+function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, mark, freshIds, onSplit }) {
   const share = total > 0 ? Math.min(100, Math.round((got / total) * 100)) : 0;
   return (
     <article className={`pipeline-card is-${tone}`}>
@@ -1183,8 +1165,7 @@ function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, ma
               <em className={row.type === "WITHDRAW" ? "is-withdraw" : ""}>{row.type}</em>
               {row.approvable && (
                 <span className="pipeline-actions">
-                  <button type="button" disabled={busyId === `${row.brand}-${row.id}`} onClick={() => onSend(row)}>Send</button>
-                  <button type="button" disabled={busyId === `${row.brand}-${row.id}`} onClick={() => onSplit(row)}>Split</button>
+                  <button type="button" onClick={() => onSplit(row)}>Split or send</button>
                 </span>
               )}
             </li>

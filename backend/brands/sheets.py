@@ -1689,10 +1689,11 @@ def commit_approved_withdraw(item: Transaction, parts: list[dict]) -> dict:
     checked = _checked_parts(item, parts)
     if len(checked) == 1:
         choices = withdraw_sheet_banks(item)
-        matched = _match_bank(checked[0]["bank"], choices) if choices else ""
-        if not matched:
-            raise ValueError("This withdrawal's bank is not in the Google Sheet list.")
-        checked[0]["bank"] = matched
+        if checked[0]["bank"] not in choices:
+            matched = _match_bank(checked[0]["bank"], choices) if choices else ""
+            if not matched:
+                raise ValueError("This withdrawal's bank is not in the Google Sheet list.")
+            checked[0]["bank"] = matched
     written_slots = []
     for sheet in _group_sheets(item):
         if SheetExport.objects.filter(transaction=item, slot=sheet.slot).exists():
@@ -1742,8 +1743,8 @@ def _checked_parts(item: Transaction, parts: list[dict]) -> list[dict]:
         cleaned.append({"bank": bank, "amount": amount, "status": status})
     if not cleaned:
         raise ValueError("Choose how this withdrawal should be written.")
-    if len(cleaned) > 10:
-        raise ValueError("A withdrawal can be split across 10 banks at most.")
+    if len(cleaned) > 15:
+        raise ValueError("A withdrawal can be split across 15 banks at most.")
     spent = round(sum(part["amount"] for part in cleaned), 2)
     if spent != total:
         raise ValueError(f"The split amounts must add up to {total:.2f}.")
