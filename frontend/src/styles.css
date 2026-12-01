@@ -3956,7 +3956,7 @@ body {
 }
 .ghost.selected { background: #ffffff; color: #172033; border-color: #ffffff; }
 .who { background: rgba(243, 251, 246, 0.08); border-color: rgba(125, 186, 138, 0.35); }
-.card, .side, .main, .users-create, .users-list, .modal, .login-card {
+.card, .side, .main, .users-create, .users-list, .modal {
   background: #ffffff;
   border-color: #c5e0cc;
 }
@@ -3974,7 +3974,7 @@ input, select, textarea {
   border-color: #c5e0cc;
   color: #172033;
 }
-.primary, .logout-yes, .login-submit { background: #172033; border-color: #172033; color: #ffffff; }
+.primary, .logout-yes { background: #172033; border-color: #172033; color: #ffffff; }
 .settings-edit { border-color: #0e7c66; color: #0e7c66; background: #ffffff; }
 .modal-backdrop { background: rgba(23, 32, 51, 0.55); }
 .group-switch > .group-add { background: #0e7c66; }
@@ -4102,6 +4102,23 @@ button.stats-net.selected {
 }
 .widget.selected .widget-label,
 .widget:hover .widget-label { color: var(--accent, #0e7c66); }
+
+.login-card {
+  background: rgba(8, 18, 32, 0.92);
+  border-color: rgba(125, 211, 252, 0.28);
+}
+.login-card h1 { color: #f8fafc; }
+.login-card p, .login-card label { color: #9fb4c9; }
+.login-card input {
+  background: rgba(2, 8, 16, 0.86);
+  border-color: rgba(148, 163, 184, 0.35);
+  color: #f8fafc;
+}
+.login-submit {
+  background: linear-gradient(90deg, #0369a1, #0891b2 45%, #22d3ee);
+  border-color: transparent;
+  color: #f0f9ff;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .login-grid,
