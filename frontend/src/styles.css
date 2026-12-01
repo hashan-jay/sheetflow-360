@@ -3943,8 +3943,19 @@ body {
 }
 .pipeline-actions button:last-child { background: #172033; }
 .pipeline-action-error { grid-column: 1 / -1; margin: 0; color: #b42318; font-size: 12px; font-weight: 700; }
-.withdraw-split { width: min(720px, calc(100vw - 32px)); }
-.withdraw-part { display: grid; grid-template-columns: 1.4fr 0.7fr 1.2fr auto; gap: 8px; margin-top: 8px; }
+.modal.withdraw-split {
+  width: min(1120px, calc(100vw - 32px));
+  max-height: none;
+  overflow: visible;
+}
+.withdraw-part {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) 150px minmax(220px, 1.1fr) 92px;
+  gap: 8px;
+  margin-top: 8px;
+}
+.withdraw-part select,
+.withdraw-part input { width: 100%; min-width: 0; }
 .withdraw-part button { height: 38px; border: 0; border-radius: 10px; background: #0e7c66; color: #fff; font-weight: 800; }
 .ledger { margin: 10px 12px 12px; }
 .ledger-intro { padding: 8px 12px 6px; }
