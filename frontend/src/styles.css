@@ -3929,6 +3929,7 @@ body {
 .pipeline-card header strong { font-size: 18px; }
 .pipeline-meter { height: 6px; margin-top: 8px; }
 .pipeline-card ul { max-height: 160px; }
+.pipeline-card.is-pending ul { max-height: none; }
 .pipeline-card li { margin-top: 4px; padding: 5px 8px; border-radius: 10px; }
 .pipeline-actions { display: flex; gap: 6px; grid-column: 1 / -1; }
 .pipeline-actions button {

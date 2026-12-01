@@ -220,7 +220,7 @@ class SheetPipelineView(APIView):
             "pending": {
                 "got": len(pending),
                 "total": target_count,
-                "rows": pending[:40],
+                "rows": pending,
             },
             "written": {
                 "got": len(written),
