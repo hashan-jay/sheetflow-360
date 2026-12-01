@@ -215,7 +215,7 @@ class SheetPipelineView(APIView):
             "received": {
                 "got": len(latest),
                 "total": stored.count(),
-                "rows": latest[:8],
+                "rows": latest,
             },
             "pending": {
                 "got": len(pending),
@@ -225,7 +225,7 @@ class SheetPipelineView(APIView):
             "written": {
                 "got": len(written),
                 "total": target_count or len(completed),
-                "rows": written[:8],
+                "rows": written,
             },
         })
 
