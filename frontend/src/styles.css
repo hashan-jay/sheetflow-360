@@ -3928,6 +3928,8 @@ body {
 .pipeline-card { padding: 10px 12px 8px; border-radius: 14px; }
 .pipeline-card header strong { font-size: 18px; }
 .pipeline-meter { height: 6px; margin-top: 8px; }
+.pipeline-sheet { display: flex; flex-direction: column; gap: 2px; color: #3d6b4a; font-size: 11px; font-weight: 800; }
+.pipeline-sheet select { min-width: 220px; height: 34px; }
 .pipeline-card ul {
   max-height: 280px;
   overflow-x: hidden;

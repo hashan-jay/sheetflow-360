@@ -1022,6 +1022,7 @@ function WithdrawSplitDialog({ row, onClose, onDone }) {
 function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
   const [board, setBoard] = useState(null);
   const [kind, setKind] = useState("ALL");
+  const [sheetSlot, setSheetSlot] = useState("");
   const [freshWritten, setFreshWritten] = useState(() => new Set());
   const [splitRow, setSplitRow] = useState(null);
   const [acted, setActed] = useState(0);
@@ -1032,6 +1033,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
     let cancel = false;
     function load() {
       const params = new URLSearchParams({ date, type: kind, group });
+      if (sheetSlot) params.set("sheet", sheetSlot);
       api(`/api/sheet-pipeline/?${params.toString()}`)
         .then((body) => {
           if (cancel) return;
@@ -1051,6 +1053,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
             [...seenWritten.current.entries()].filter(([, at]) => now - at <= 20000).map(([id]) => id),
           ));
           setBoard(body);
+          if (!sheetSlot && body?.sheet) setSheetSlot(String(body.sheet));
         })
         .catch(() => {});
     }
@@ -1061,7 +1064,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
       cancel = true;
       window.clearInterval(timer);
     };
-  }, [date, live, revision, kind, group, acted]);
+  }, [date, live, revision, kind, group, acted, sheetSlot]);
 
   const received = board?.received || { got: 0, total: 0, rows: [] };
   const pending = board?.pending || { got: 0, total: 0, rows: [] };
@@ -1072,6 +1075,14 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
     <section className="pipeline" aria-label="Sheet writing progress">
       <div className="pipeline-bar">
         <p>Sheet writing</p>
+        <label className="pipeline-sheet">
+          Sheet
+          <select value={sheetSlot} onChange={(event) => setSheetSlot(event.target.value)}>
+            {(board?.sheet_choices || []).map((sheet) => (
+              <option key={sheet.slot} value={String(sheet.slot)}>{sheet.name}</option>
+            ))}
+          </select>
+        </label>
         <div className="pipeline-type" role="group" aria-label="Transaction type">
           {["ALL", "DEPOSIT", "WITHDRAW"].map((option) => (
             <button

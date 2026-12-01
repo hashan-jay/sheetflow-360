@@ -168,10 +168,13 @@ class SheetPipelineView(APIView):
     def get(self, request):
         day = _parse_day(request.query_params.get("date"))
         group = _chosen_group(request)
-        sheets = [
-            row for row in GoogleSheetSetting.objects.filter(group=group, slot__in=(1, 2, 3)).order_by("slot")
-            if (row.sheet_url or "").strip() and not row.blocked
-        ]
+        saved = list(GoogleSheetSetting.objects.filter(group=group, slot__in=(1, 2, 3)).order_by("slot"))
+        choices = [row for row in saved if (row.sheet_url or "").strip()]
+        requested = str(request.query_params.get("sheet") or "").strip()
+        selected = next((row for row in choices if str(row.slot) == requested), None)
+        if selected is None and choices:
+            selected = choices[0]
+        sheets = [selected] if selected is not None else []
         stored = Transaction.objects.filter(txn_date=day, brand__is_active=True, brand__group=group)
         received = list(
             stored.filter(type__in=["DEPOSIT", "WITHDRAW"])
@@ -212,6 +215,11 @@ class SheetPipelineView(APIView):
         return Response({
             "date": day.isoformat(),
             "sheets": [row.sheet_name or f"Google Sheet {row.slot}" for row in sheets],
+            "sheet_choices": [
+                {"slot": row.slot, "name": row.sheet_name or f"Google Sheet {row.slot}"}
+                for row in choices
+            ],
+            "sheet": selected.slot if selected is not None else None,
             "received": {
                 "got": len(latest),
                 "total": stored.count(),
