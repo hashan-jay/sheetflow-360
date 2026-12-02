@@ -903,7 +903,7 @@ const LEDGER_CARDS = [
   ["cash_out", "Cash out", "money"],
 ];
 
-function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }) {
+function WithdrawSplitDialog({ row, sheetSlot, sheetName = "", preloaded = [], onClose, onDone }) {
   const [banks, setBanks] = useState(preloaded);
   const [statuses, setStatuses] = useState(["WITHDRAW", "TRANSFER IN + WITHDRAW"]);
   const [sources, setSources] = useState([]);
@@ -1028,6 +1028,7 @@ function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }
       <div className="modal withdraw-split" role="dialog" aria-modal="true" aria-labelledby="withdraw-split-title">
         <h2 id="withdraw-split-title">Split {details.name}</h2>
         <p>Remaining {remaining.toFixed(2)} of {details.amount}</p>
+        {sheetName && <p>Banks, status, and taken from are the dropdowns on {sheetName}.</p>}
         <div className="withdraw-fixed">
           <label>Date and time<input value={details.when} readOnly /></label>
           <label>Customer name<input value={details.name} readOnly /></label>
@@ -1280,6 +1281,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         <WithdrawSplitDialog
           row={splitRow}
           sheetSlot={sheetSlot}
+          sheetName={(board?.sheet_choices || []).find((sheet) => String(sheet.slot) === String(sheetSlot))?.name || sheetLine}
           preloaded={sheetBanks}
           onClose={() => setSplitRow(null)}
           onDone={() => {

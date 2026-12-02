@@ -1742,10 +1742,12 @@ def sent_withdraw_rows(sheet: GoogleSheetSetting, day) -> list[dict]:
 def withdraw_sheet_form(group: str, slot=None, brand_name: str = "") -> dict:
     """Dropdowns for one sheet's withdraw columns. Does not write anything."""
     slot_number = int(slot) if str(slot or "").isdigit() else None
-    key = f"form-v2:{group}:{slot_number or 0}"
+    key = f"form-v3:{group}:{slot_number or 0}"
     now = time.monotonic()
     fresh = _bank_list_cache.get(key)
-    if isinstance(fresh, tuple) and now - fresh[0] < 600 and isinstance(fresh[1], dict) and fresh[1].get("sources"):
+    # The Category list changes when a bank is added, so keep this copy only long enough
+    # to cover the popup's own preload and open.
+    if isinstance(fresh, tuple) and now - fresh[0] < 15 and isinstance(fresh[1], dict) and fresh[1].get("sources") and fresh[1].get("banks"):
         cached = fresh[1]
     else:
         cached = None
