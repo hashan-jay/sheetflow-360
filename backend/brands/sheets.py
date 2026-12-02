@@ -1767,8 +1767,9 @@ def withdraw_sheet_form(group: str, slot=None, brand_name: str = "") -> dict:
             else:
                 raise
         else:
-            _bank_list_cache[key] = (now, cached)
-            _store_banks(key, cached)
+            if list(cached.get("banks") or []):
+                _bank_list_cache[key] = (now, cached)
+                _store_banks(key, cached)
     banks = _with_other(list(cached.get("banks") or []))
     statuses = list(cached.get("statuses") or ["WITHDRAW", "TRANSFER IN + WITHDRAW"])
     sources = list(cached.get("sources") or [])
@@ -1796,19 +1797,70 @@ def _read_withdraw_form(group: str, slot: int | None) -> dict:
     for sheet in sheets:
         spreadsheet = _open_spreadsheet(normalize_google_sheet_id(sheet.sheet_url), sheet.group or "KABOOM77")
         start = sheet.withdraw_start_row or DEFAULT_WITHDRAW_START
-        for worksheet in _worksheets(spreadsheet):
-            banks = [str(name).strip() for name in _bank_dropdown(worksheet, start) if str(name).strip()]
-            if not banks:
-                continue
-            statuses = [str(name).strip() for name in _read_dropdown(worksheet, "F", start, start + 20) if str(name).strip()]
-            sources = [str(name).strip() for name in _read_dropdown(worksheet, "I", start, start + 20) if str(name).strip()]
-            brands = [str(name).strip() for name in _owner_dropdown(worksheet) if str(name).strip()]
-            near = [str(name).strip() for name in _read_dropdown(worksheet, "H", start, start + 20) if str(name).strip()]
-            for name in near:
-                if name not in brands:
-                    brands.append(name)
-            return {"banks": banks, "statuses": statuses, "sources": sources, "brands": brands}
+        worksheets = list(_worksheets(spreadsheet))
+        day_tabs = [item for item in worksheets if str(item.title).strip().isdigit()]
+        ordered = day_tabs[:2] + [item for item in worksheets if item not in day_tabs][:2]
+        for worksheet in ordered or worksheets[:2]:
+            found = _column_dropdowns(worksheet, ("C", "F", "I", "H"), (start, 1000, 105, 2))
+            banks = found.get("C") or []
+            statuses = found.get("F") or []
+            sources = found.get("I") or []
+            brands = found.get("H") or _owner_dropdown(worksheet)
+            if banks or statuses or sources:
+                return {"banks": banks, "statuses": statuses, "sources": sources, "brands": brands}
     return {"banks": [], "statuses": [], "sources": [], "brands": []}
+
+
+def _column_dropdowns(worksheet, columns: tuple[str, ...], rows: tuple[int, ...]) -> dict[str, list[str]]:
+    """Read several dropdowns in one request. Empty columns stay empty."""
+    title = str(worksheet.title).replace("'", "''")
+    ranges = []
+    owners = []
+    for column in columns:
+        for row in rows:
+            ranges.append(f"'{title}'!{column}{max(2, int(row))}")
+            owners.append(column)
+    try:
+        meta = worksheet.spreadsheet.fetch_sheet_metadata(
+            {
+                "includeGridData": True,
+                "ranges": ranges,
+                "fields": "sheets.data.rowData.values.dataValidation",
+            }
+        )
+    except Exception as exc:
+        log.warning("Withdraw dropdown lookup failed: %s", str(exc).splitlines()[0][:300])
+        return {}
+    blocks = []
+    for sheet in meta.get("sheets") or []:
+        blocks.extend(sheet.get("data") or [])
+    found: dict[str, list[str]] = {}
+    for column, block in zip(owners, blocks):
+        if found.get(column):
+            continue
+        rule = None
+        for grid_row in block.get("rowData") or []:
+            for cell in grid_row.get("values") or []:
+                candidate = cell.get("dataValidation")
+                if candidate:
+                    rule = candidate
+                    break
+            if rule:
+                break
+        if not rule:
+            continue
+        condition = rule.get("condition") or {}
+        raw_values = [str(item.get("userEnteredValue") or "").strip() for item in condition.get("values") or []]
+        raw_values = [item for item in raw_values if item]
+        kind = condition.get("type")
+        choices: list[str] = []
+        if kind == "ONE_OF_LIST":
+            choices = raw_values
+        elif kind == "ONE_OF_RANGE" and raw_values:
+            choices = _dropdown_range_values(worksheet.spreadsheet, raw_values[0])
+        if choices:
+            found[column] = choices
+    return found
 
 
 def _with_other(choices: list[str]) -> list[str]:
