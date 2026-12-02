@@ -1774,7 +1774,7 @@ def withdraw_sheet_form(group: str, slot=None, brand_name: str = "") -> dict:
                 _store_banks(key, cached)
     banks = _with_other(list(cached.get("banks") or []))
     statuses = list(cached.get("statuses") or ["WITHDRAW", "TRANSFER IN + WITHDRAW"])
-    sources = list(cached.get("sources") or [])
+    sources = _with_blank(list(cached.get("sources") or []))
     brands = list(cached.get("brands") or [])
     brand = _match_bank(brand_name, brands) if brands else brand_name
     if not brand:
@@ -1869,6 +1869,14 @@ def _column_dropdowns(worksheet, columns: tuple[str, ...], rows: tuple[int, ...]
         if choices:
             found[column] = choices
     return found
+
+
+BLANK_SOURCE = "KEEP IT BLANK"
+
+
+def _with_blank(choices: list[str]) -> list[str]:
+    names = [name for name in choices if name.strip().upper() != BLANK_SOURCE]
+    return [BLANK_SOURCE] + names
 
 
 def _with_other(choices: list[str]) -> list[str]:
@@ -1987,6 +1995,8 @@ def _checked_parts(item: Transaction, parts: list[dict]) -> list[dict]:
         bank = str(part.get("bank") or "").strip()
         status = str(part.get("status") or "").strip()
         source = str(part.get("source") or "").strip()
+        if source.upper() == BLANK_SOURCE:
+            source = ""
         brand = str(part.get("brand") or "").strip()
         try:
             amount = round(abs(float(part.get("amount"))), 2)
