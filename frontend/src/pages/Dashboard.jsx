@@ -905,8 +905,18 @@ const LEDGER_CARDS = [
 
 function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }) {
   const [banks, setBanks] = useState(preloaded);
+  const [statuses, setStatuses] = useState(["WITHDRAW", "TRANSFER IN + WITHDRAW"]);
+  const [sources, setSources] = useState([]);
+  const [details, setDetails] = useState({
+    when: "",
+    name: row.name || "",
+    username: "",
+    id: row.id,
+    brand: row.brand || "",
+    amount: row.amount,
+  });
   const [count, setCount] = useState(1);
-  const [drafts, setDrafts] = useState(() => [{ bank: "", amount: "", status: "WITHDRAW" }]);
+  const [drafts, setDrafts] = useState(() => [{ bank: "", amount: "", status: "", source: "" }]);
   const [saved, setSaved] = useState([]);
   const [loadError, setLoadError] = useState("");
   const [saveError, setSaveError] = useState("");
@@ -918,17 +928,34 @@ function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }
     const params = new URLSearchParams({ id: row.id, brand: row.brand });
     if (sheetSlot) params.set("sheet", sheetSlot);
     api(`/api/withdraw-approval/?${params.toString()}`)
-      .then((body) => { if (!cancel && body.banks?.length) setBanks(body.banks); })
+      .then((body) => {
+        if (cancel) return;
+        if (body.banks?.length) setBanks(body.banks);
+        if (body.statuses?.length) setStatuses(body.statuses);
+        setSources(body.sources || []);
+        setDetails({
+          when: body.when || "",
+          name: body.name || row.name || "",
+          username: body.username || "",
+          id: body.id || row.id,
+          brand: body.brand || row.brand || "",
+          amount: body.amount || row.amount,
+        });
+      })
       .catch((error) => { if (!cancel) setLoadError(error.message); });
     return () => { cancel = true; };
-  }, [row.id, row.brand, sheetSlot]);
+  }, [row.id, row.brand, row.name, row.amount, sheetSlot]);
 
   function resize(next) {
     const size = Math.min(15, Math.max(1, Number(next) || 1));
     setCount(size);
-    setDrafts((current) => Array.from({ length: size }, (_, index) => current[index] || { bank: "", amount: "", status: "WITHDRAW" }));
+    setDrafts((current) => Array.from({ length: size }, (_, index) => current[index] || { bank: "", amount: "", status: "", source: "" }));
     setSaved([]);
     setSaveError("");
+  }
+
+  function changeDraft(index, field, value) {
+    setDrafts((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, [field]: value } : item));
   }
 
   function savePart(index) {
@@ -938,6 +965,14 @@ function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }
       setSaveError("Choose a bank from the sheet.");
       return;
     }
+    if (!draft.status) {
+      setSaveError("Choose a status from the sheet.");
+      return;
+    }
+    if (sources.length > 0 && !draft.source) {
+      setSaveError("Choose where the bank amount is taken from.");
+      return;
+    }
     if (!Number.isFinite(cents) || cents <= 0) {
       setSaveError("Enter an amount greater than zero.");
       return;
@@ -945,7 +980,14 @@ function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }
     setSaveError("");
     setSaved((current) => {
       const next = current.filter((part) => part.index !== index);
-      next.push({ index, bank: draft.bank, amount: (cents / 100).toFixed(2), status: draft.status, cents });
+      next.push({
+        index,
+        bank: draft.bank,
+        amount: (cents / 100).toFixed(2),
+        status: draft.status,
+        source: draft.source,
+        cents,
+      });
       return next;
     });
   }
@@ -969,6 +1011,7 @@ function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }
             bank: part.bank,
             amount: part.amount,
             status: part.status,
+            source: part.source,
           })),
         },
       });
@@ -983,8 +1026,15 @@ function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onClose(); }}>
       <div className="modal withdraw-split" role="dialog" aria-modal="true" aria-labelledby="withdraw-split-title">
-        <h2 id="withdraw-split-title">Split {row.name}</h2>
-        <p>{row.id} · {row.amount} · remaining {remaining.toFixed(2)}</p>
+        <h2 id="withdraw-split-title">Split {details.name}</h2>
+        <p>Remaining {remaining.toFixed(2)} of {details.amount}</p>
+        <div className="withdraw-fixed">
+          <label>Date and time<input value={details.when} readOnly /></label>
+          <label>Customer name<input value={details.name} readOnly /></label>
+          <label>Transaction ID<input value={details.id} readOnly /></label>
+          <label>Brand<input value={details.brand} readOnly /></label>
+          <label>Username<input value={details.username} readOnly /></label>
+        </div>
         {loadError && <p className="pipeline-action-error">{loadError}</p>}
         <label className="group-name-field">
           How many banks
@@ -992,7 +1042,7 @@ function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }
         </label>
         {drafts.map((draft, index) => (
           <div className="withdraw-part" key={index}>
-            <select value={draft.bank} onChange={(event) => setDrafts((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, bank: event.target.value } : item))}>
+            <select value={draft.bank} onChange={(event) => changeDraft(index, "bank", event.target.value)}>
               <option value="">Bank</option>
               {banks.map((bank) => <option key={bank} value={bank}>{bank}</option>)}
             </select>
@@ -1002,11 +1052,15 @@ function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }
               step="0.01"
               placeholder="Amount"
               value={draft.amount}
-              onChange={(event) => setDrafts((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, amount: event.target.value } : item))}
+              onChange={(event) => changeDraft(index, "amount", event.target.value)}
             />
-            <select value={draft.status} onChange={(event) => setDrafts((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, status: event.target.value } : item))}>
-              <option value="WITHDRAW">WITHDRAW</option>
-              <option value="TRANSFER IN + WITHDRAW">TRANSFER IN + WITHDRAW</option>
+            <select value={draft.status} onChange={(event) => changeDraft(index, "status", event.target.value)}>
+              <option value="">Status</option>
+              {statuses.map((status) => <option key={status} value={status}>{status}</option>)}
+            </select>
+            <select value={draft.source} onChange={(event) => changeDraft(index, "source", event.target.value)}>
+              <option value="">Taken from</option>
+              {sources.map((source) => <option key={source} value={source}>{source}</option>)}
             </select>
             <button type="button" onClick={() => savePart(index)}>{saved.some((part) => part.index === index) ? "Saved" : "Save"}</button>
           </div>

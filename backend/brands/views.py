@@ -24,7 +24,8 @@ from brands.sheets import (
     sync_brands_for_day,
     sheet_presence,
     sent_withdraw_rows,
-    withdraw_sheet_banks,
+    withdraw_sheet_form,
+    _when,
 )
 from brands.services import (
     bank_accounts,
@@ -274,7 +275,7 @@ class WithdrawApprovalView(APIView):
         if request.query_params.get("id") and item is None:
             return Response({"detail": "That withdrawal was not found."}, status=404)
         try:
-            banks = withdraw_sheet_banks(item, group=group, slot=request.query_params.get("sheet"))
+            form = withdraw_sheet_form(group, request.query_params.get("sheet"), item.brand.name if item else "")
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=503)
         except Exception as exc:
@@ -284,11 +285,14 @@ class WithdrawApprovalView(APIView):
             return Response({"detail": message or "The sheet banks could not be read."}, status=503)
         return Response({
             "id": item.external_id if item else "",
-            "brand": item.brand.name if item else "",
+            "when": _when(item) if item else "",
+            "brand": form["brand"] or (item.brand.name if item else ""),
             "name": (item.player_name or item.username) if item else "",
             "username": item.username if item else "",
             "amount": f"{abs(item.amount):.2f}" if item else "",
-            "banks": banks,
+            "banks": form["banks"],
+            "statuses": form["statuses"],
+            "sources": form["sources"],
         })
 
     def post(self, request):
@@ -302,10 +306,18 @@ class WithdrawApprovalView(APIView):
         group = _chosen_group(request)
         slot = request.data.get("sheet")
         try:
-            allowed = {name.strip() for name in withdraw_sheet_banks(item, group=group, slot=slot)}
+            form = withdraw_sheet_form(group, slot, item.brand.name)
+            allowed = {name.strip() for name in form["banks"]}
+            statuses = {name.strip() for name in form["statuses"]}
+            sources = {name.strip() for name in form["sources"]}
             for part in parts:
                 if str(part.get("bank") or "").strip() not in allowed:
                     return Response({"detail": "Choose a bank from the Google Sheet list."}, status=400)
+                if statuses and str(part.get("status") or "").strip() not in statuses:
+                    return Response({"detail": "Choose a status from the Google Sheet list."}, status=400)
+                if sources and str(part.get("source") or "").strip() not in sources:
+                    return Response({"detail": "Choose where the bank amount is taken from."}, status=400)
+                part["brand"] = form["brand"] or item.brand.name
             result = commit_approved_withdraw(item, parts, slot=slot)
         except ValueError as exc:
             return Response({"detail": str(exc)}, status=400)

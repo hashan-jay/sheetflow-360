@@ -1739,34 +1739,76 @@ def sent_withdraw_rows(sheet: GoogleSheetSetting, day) -> list[dict]:
     return rows
 
 
-def withdraw_sheet_banks(item: Transaction | None = None, group: str | None = None, slot=None) -> list[str]:
-    """Bank dropdown values from one sheet's withdraw section, plus Other."""
-    group = group or (item.brand.group if item is not None else "KABOOM77")
+def withdraw_sheet_form(group: str, slot=None, brand_name: str = "") -> dict:
+    """Dropdowns for one sheet's withdraw columns. Does not write anything."""
     slot_number = int(slot) if str(slot or "").isdigit() else None
-    key = f"{group}:{slot_number or 0}"
-    cached = _cached_banks(key)
+    key = f"form:{group}:{slot_number or 0}"
     now = time.monotonic()
     fresh = _bank_list_cache.get(key)
-    if fresh and now - fresh[0] < 600 and fresh[1]:
-        return _with_other(list(fresh[1]))
-    if _quota_paused() and cached:
-        return _with_other(cached)
+    if isinstance(fresh, tuple) and now - fresh[0] < 600 and isinstance(fresh[1], dict):
+        cached = fresh[1]
+    else:
+        cached = None
+    if cached is None and _quota_paused():
+        cached = _form_from_file(key)
+    if cached is None:
+        try:
+            cached = _read_withdraw_form(group, slot_number)
+        except Exception as exc:
+            saved = _form_from_file(key)
+            if "quota" in str(exc).lower():
+                _pause_for_quota()
+                if saved:
+                    cached = saved
+                else:
+                    raise ValueError("Google Sheets is busy. Wait a minute, then open Split or send again.") from exc
+            elif saved:
+                cached = saved
+            else:
+                raise
+        else:
+            _bank_list_cache[key] = (now, cached)
+            _store_banks(key, cached)
+    banks = _with_other(list(cached.get("banks") or []))
+    statuses = list(cached.get("statuses") or ["WITHDRAW", "TRANSFER IN + WITHDRAW"])
+    sources = list(cached.get("sources") or [])
+    brands = list(cached.get("brands") or [])
+    brand = _match_bank(brand_name, brands) if brands else brand_name
+    if not brand:
+        brand = brand_name
+    return {"banks": banks, "statuses": statuses, "sources": sources, "brand": brand}
+
+
+def _form_from_file(key: str) -> dict | None:
     try:
-        choices = _read_withdraw_banks(group, slot_number)
-    except Exception as exc:
-        if "quota" in str(exc).lower():
-            _pause_for_quota()
-            if cached:
-                return _with_other(cached)
-            raise ValueError("Google Sheets is busy. Wait a minute, then open Split or send again.") from exc
-        raise
-    if choices:
-        _bank_list_cache[key] = (now, choices)
-        _store_banks(key, choices)
-        return _with_other(choices)
-    if cached:
-        return _with_other(cached)
-    return _with_other([])
+        saved = json.loads(_bank_cache_path().read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    value = saved.get(key) if isinstance(saved, dict) else None
+    return value if isinstance(value, dict) else None
+
+
+def _read_withdraw_form(group: str, slot: int | None) -> dict:
+    sheets = [
+        row for row in GoogleSheetSetting.objects.filter(group=group, slot__in=(1, 2, 3)).order_by("slot")
+        if (row.sheet_url or "").strip() and not row.blocked and (slot is None or row.slot == slot)
+    ]
+    for sheet in sheets:
+        spreadsheet = _open_spreadsheet(normalize_google_sheet_id(sheet.sheet_url), sheet.group or "KABOOM77")
+        start = sheet.withdraw_start_row or DEFAULT_WITHDRAW_START
+        for worksheet in _worksheets(spreadsheet):
+            banks = [str(name).strip() for name in _bank_dropdown(worksheet, start) if str(name).strip()]
+            if not banks:
+                continue
+            statuses = [str(name).strip() for name in _read_dropdown(worksheet, "F", start, start + 20) if str(name).strip()]
+            sources = [str(name).strip() for name in _read_dropdown(worksheet, "I", start, start + 20) if str(name).strip()]
+            brands = [str(name).strip() for name in _owner_dropdown(worksheet) if str(name).strip()]
+            near = [str(name).strip() for name in _read_dropdown(worksheet, "H", start, start + 20) if str(name).strip()]
+            for name in near:
+                if name not in brands:
+                    brands.append(name)
+            return {"banks": banks, "statuses": statuses, "sources": sources, "brands": brands}
+    return {"banks": [], "statuses": [], "sources": [], "brands": []}
 
 
 def _with_other(choices: list[str]) -> list[str]:
@@ -1839,7 +1881,7 @@ def commit_approved_withdraw(item: Transaction, parts: list[dict], slot=None) ->
         raise ValueError("Only a completed withdrawal can be sent.")
     checked = _checked_parts(item, parts)
     if len(checked) == 1 and checked[0]["bank"].upper() != "OTHER":
-        choices = withdraw_sheet_banks(item, slot=slot)
+        choices = withdraw_sheet_form(item.brand.group or "KABOOM77", slot, item.brand.name)["banks"]
         if checked[0]["bank"] not in choices:
             matched = _match_bank(checked[0]["bank"], choices) if choices else ""
             if not matched:
@@ -1879,25 +1921,24 @@ def commit_approved_withdraw(item: Transaction, parts: list[dict], slot=None) ->
 
 
 def _checked_parts(item: Transaction, parts: list[dict]) -> list[dict]:
-    allowed = {"WITHDRAW", "TRANSFER IN + WITHDRAW"}
     total = round(abs(float(item.amount)), 2)
     cleaned = []
     for part in parts:
         bank = str(part.get("bank") or "").strip()
-        status = str(part.get("status") or "WITHDRAW").strip().upper()
-        if status == "TRANSFER IN + WITHDRAW":
-            status = "TRANSFER IN + WITHDRAW"
+        status = str(part.get("status") or "").strip()
+        source = str(part.get("source") or "").strip()
+        brand = str(part.get("brand") or "").strip()
         try:
             amount = round(abs(float(part.get("amount"))), 2)
         except (TypeError, ValueError):
             raise ValueError("Each split needs an amount.")
         if not bank:
             raise ValueError("Each split needs a bank from the sheet.")
-        if status not in allowed:
-            raise ValueError("Each split must be WITHDRAW or TRANSFER IN + WITHDRAW.")
+        if not status:
+            raise ValueError("Each split needs a status from the sheet.")
         if amount <= 0:
             raise ValueError("Each split amount must be greater than zero.")
-        cleaned.append({"bank": bank, "amount": amount, "status": status})
+        cleaned.append({"bank": bank, "amount": amount, "status": status, "source": source, "brand": brand})
     if not cleaned:
         raise ValueError("Choose how this withdrawal should be written.")
     if len(cleaned) > 15:
@@ -1927,11 +1968,21 @@ def _write_parts(worksheet, slots: list[int], item: Transaction, parts: list[dic
     ranges = []
     for slot, part in zip(slots, parts):
         amount = f"-{part['amount']:.2f}"
+        brand = part.get("brand") or owner or item.brand.name
         ranges.append({
-            "range": f"B{slot}:H{slot}",
-            "values": [[_when(item), part["bank"], (item.player_name or "").strip(), amount, part["status"], item.external_id, owner]],
+            "range": f"B{slot}:J{slot}",
+            "values": [[
+                _when(item),
+                part["bank"],
+                (item.player_name or "").strip(),
+                amount,
+                part["status"],
+                item.external_id,
+                brand,
+                part.get("source") or "",
+                item.username or "",
+            ]],
         })
-        ranges.append({"range": f"J{slot}", "values": [[item.username or ""]]})
     worksheet.batch_update(ranges, value_input_option="USER_ENTERED")
 
 
