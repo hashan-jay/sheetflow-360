@@ -1742,15 +1742,17 @@ def sent_withdraw_rows(sheet: GoogleSheetSetting, day) -> list[dict]:
 def withdraw_sheet_form(group: str, slot=None, brand_name: str = "") -> dict:
     """Dropdowns for one sheet's withdraw columns. Does not write anything."""
     slot_number = int(slot) if str(slot or "").isdigit() else None
-    key = f"form:{group}:{slot_number or 0}"
+    key = f"form-v2:{group}:{slot_number or 0}"
     now = time.monotonic()
     fresh = _bank_list_cache.get(key)
-    if isinstance(fresh, tuple) and now - fresh[0] < 600 and isinstance(fresh[1], dict):
+    if isinstance(fresh, tuple) and now - fresh[0] < 600 and isinstance(fresh[1], dict) and fresh[1].get("sources"):
         cached = fresh[1]
     else:
         cached = None
     if cached is None and _quota_paused():
         cached = _form_from_file(key)
+        if isinstance(cached, dict) and not cached.get("sources"):
+            cached = None
     if cached is None:
         try:
             cached = _read_withdraw_form(group, slot_number)
@@ -1767,7 +1769,7 @@ def withdraw_sheet_form(group: str, slot=None, brand_name: str = "") -> dict:
             else:
                 raise
         else:
-            if list(cached.get("banks") or []):
+            if list(cached.get("banks") or []) and list(cached.get("sources") or []):
                 _bank_list_cache[key] = (now, cached)
                 _store_banks(key, cached)
     banks = _with_other(list(cached.get("banks") or []))
@@ -1794,6 +1796,7 @@ def _read_withdraw_form(group: str, slot: int | None) -> dict:
         row for row in GoogleSheetSetting.objects.filter(group=group, slot__in=(1, 2, 3)).order_by("slot")
         if (row.sheet_url or "").strip() and not row.blocked and (slot is None or row.slot == slot)
     ]
+    partial = None
     for sheet in sheets:
         spreadsheet = _open_spreadsheet(normalize_google_sheet_id(sheet.sheet_url), sheet.group or "KABOOM77")
         start = sheet.withdraw_start_row or DEFAULT_WITHDRAW_START
@@ -1801,14 +1804,19 @@ def _read_withdraw_form(group: str, slot: int | None) -> dict:
         day_tabs = [item for item in worksheets if str(item.title).strip().isdigit()]
         ordered = day_tabs[:2] + [item for item in worksheets if item not in day_tabs][:2]
         for worksheet in ordered or worksheets[:2]:
-            found = _column_dropdowns(worksheet, ("C", "F", "I", "H"), (start, 1000, 105, 2))
+            found = _column_dropdowns(worksheet, ("C", "F", "I", "H"), (start, 1000, 105, 428, 2))
             banks = found.get("C") or []
             statuses = found.get("F") or []
             sources = found.get("I") or []
-            brands = found.get("H") or _owner_dropdown(worksheet)
-            if banks or statuses or sources:
-                return {"banks": banks, "statuses": statuses, "sources": sources, "brands": brands}
-    return {"banks": [], "statuses": [], "sources": [], "brands": []}
+            brands = found.get("H") or []
+            if not brands and (banks or sources):
+                brands = _owner_dropdown(worksheet)
+            current = {"banks": banks, "statuses": statuses, "sources": sources, "brands": brands}
+            if sources:
+                return current
+            if partial is None and (banks or statuses):
+                partial = current
+    return partial or {"banks": [], "statuses": [], "sources": [], "brands": []}
 
 
 def _column_dropdowns(worksheet, columns: tuple[str, ...], rows: tuple[int, ...]) -> dict[str, list[str]]:
