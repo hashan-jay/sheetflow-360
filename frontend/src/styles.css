@@ -3978,17 +3978,24 @@ body {
 }
 .sent-withdraws { width: min(1100px, calc(100vw - 32px)); }
 .sent-withdraw-table { max-height: 60vh; overflow: auto; }
+.pipeline-card li .pipeline-actions {
+  display: flex;
+  grid-column: 1 / -1;
+  min-width: 0;
+  overflow: visible;
+  white-space: normal;
+}
 .pipeline-actions button {
-  height: 28px;
-  padding: 0 10px;
+  height: 32px;
+  padding: 0 14px;
   border: 0;
   border-radius: 999px;
-  background: #0e7c66;
+  background: #0f172a;
   color: #fff;
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 800;
+  white-space: nowrap;
 }
-.pipeline-actions button:last-child { background: #172033; }
 .pipeline-action-error { grid-column: 1 / -1; margin: 0; color: #b42318; font-size: 12px; font-weight: 700; }
 .modal.withdraw-split {
   width: min(1120px, calc(100vw - 32px));
