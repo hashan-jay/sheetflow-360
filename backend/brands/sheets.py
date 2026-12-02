@@ -1708,6 +1708,37 @@ def _read_sheet_presence(sheet: GoogleSheetSetting, day) -> dict:
     return {"ok": True, "deposits": deposits, "withdraws": withdraws}
 
 
+def sent_withdraw_rows(sheet: GoogleSheetSetting, day) -> list[dict]:
+    """Rows already written in the selected sheet's withdraw block. Read only."""
+    spreadsheet = _open_spreadsheet(normalize_google_sheet_id(sheet.sheet_url), sheet.group or "KABOOM77")
+    worksheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == str(day.day)), None)
+    if worksheet is None:
+        return []
+    start = sheet.withdraw_start_row or DEFAULT_WITHDRAW_START
+    end = sheet.withdraw_end_row or 0
+    if end < start:
+        end = 1200 if start == 1000 else start + 200
+    values = worksheet.get(f"B{start}:J{end}") or []
+    rows = []
+    for offset, raw in enumerate(values):
+        cells = list(raw) + [""] * (9 - len(raw))
+        txn_id = str(cells[5]).strip()
+        if not txn_id:
+            continue
+        rows.append({
+            "sheet_row": start + offset,
+            "time": str(cells[0]).strip(),
+            "bank": str(cells[1]).strip(),
+            "name": str(cells[2]).strip(),
+            "amount": str(cells[3]).strip(),
+            "status": str(cells[4]).strip(),
+            "id": txn_id,
+            "brand": str(cells[6]).strip(),
+            "username": str(cells[8]).strip(),
+        })
+    return rows
+
+
 def withdraw_sheet_banks(item: Transaction | None = None, group: str | None = None, slot=None) -> list[str]:
     """Bank dropdown values from one sheet's withdraw section, plus Other."""
     group = group or (item.brand.group if item is not None else "KABOOM77")

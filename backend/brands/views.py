@@ -23,6 +23,7 @@ from brands.sheets import (
     set_sheet_writes,
     sync_brands_for_day,
     sheet_presence,
+    sent_withdraw_rows,
     withdraw_sheet_banks,
 )
 from brands.services import (
@@ -312,6 +313,37 @@ class WithdrawApprovalView(APIView):
             message = str(exc).splitlines()[0][:300] or "The withdrawal could not be written."
             return Response({"detail": message}, status=502)
         return Response(result)
+
+
+class SentWithdrawalsView(APIView):
+    """Read the selected sheet's withdraw rows. Does not write anything."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        day = _parse_day(request.query_params.get("date"))
+        group = _chosen_group(request)
+        slot = str(request.query_params.get("sheet") or "").strip()
+        sheet = next(
+            (
+                row for row in GoogleSheetSetting.objects.filter(group=group, slot__in=(1, 2, 3)).order_by("slot")
+                if (row.sheet_url or "").strip() and str(row.slot) == slot
+            ),
+            None,
+        )
+        if sheet is None:
+            return Response({"detail": "Select a Google Sheet first."}, status=400)
+        try:
+            rows = sent_withdraw_rows(sheet, day)
+        except Exception as exc:
+            message = str(exc).splitlines()[0][:300]
+            if "quota" in message.lower():
+                message = "Google Sheets is busy. Wait a minute, then open the list again."
+            return Response({"detail": message or "The sheet rows could not be read."}, status=503)
+        return Response({
+            "sheet": sheet.sheet_name or f"Google Sheet {sheet.slot}",
+            "rows": rows,
+        })
 
 
 def _sheet_bank_label(item: Transaction) -> str:

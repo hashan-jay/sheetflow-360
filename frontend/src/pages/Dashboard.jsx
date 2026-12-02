@@ -1021,6 +1021,74 @@ function WithdrawSplitDialog({ row, sheetSlot, preloaded = [], onClose, onDone }
   );
 }
 
+function SentWithdrawDialog({ date, group, sheetSlot, onClose }) {
+  const [rows, setRows] = useState([]);
+  const [title, setTitle] = useState("");
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let cancel = false;
+    const params = new URLSearchParams({ date, group, sheet: sheetSlot });
+    api(`/api/withdraw-sent/?${params.toString()}`)
+      .then((body) => {
+        if (cancel) return;
+        setTitle(body.sheet || "");
+        setRows(body.rows || []);
+      })
+      .catch((err) => { if (!cancel) setError(err.message); })
+      .finally(() => { if (!cancel) setLoading(false); });
+    return () => { cancel = true; };
+  }, [date, group, sheetSlot]);
+
+  return (
+    <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}>
+      <div className="modal sent-withdraws" role="dialog" aria-modal="true" aria-labelledby="sent-withdraw-title">
+        <h2 id="sent-withdraw-title">Sent withdraw transactions</h2>
+        <p>{title}</p>
+        {loading && <p>Reading the sheet…</p>}
+        {error && <p className="pipeline-action-error">{error}</p>}
+        {!loading && !error && rows.length === 0 && <p>No withdraw rows are written on this sheet for this date.</p>}
+        {rows.length > 0 && (
+          <div className="sent-withdraw-table">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Bank</th>
+                  <th>Name</th>
+                  <th>Amount</th>
+                  <th>Status</th>
+                  <th>Transaction ID</th>
+                  <th>Brand</th>
+                  <th>Username</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row) => (
+                  <tr key={`${row.sheet_row}-${row.id}`}>
+                    <td>{row.time}</td>
+                    <td>{row.bank}</td>
+                    <td>{row.name}</td>
+                    <td>{row.amount}</td>
+                    <td>{row.status}</td>
+                    <td>{row.id}</td>
+                    <td>{row.brand}</td>
+                    <td>{row.username}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        <div className="logout-actions">
+          <button type="button" className="modal-close" onClick={onClose}>Close</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
   const [board, setBoard] = useState(null);
   const [kind, setKind] = useState("ALL");
@@ -1028,6 +1096,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
   const [sheetBanks, setSheetBanks] = useState([]);
   const [freshWritten, setFreshWritten] = useState(() => new Set());
   const [splitRow, setSplitRow] = useState(null);
+  const [sentOpen, setSentOpen] = useState(false);
   const [acted, setActed] = useState(0);
   const seenWritten = useRef(new Map());
   const primed = useRef(false);
@@ -1143,7 +1212,16 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         mark="fresh"
         freshIds={freshWritten}
         empty="No transactions have been written for this date."
+        onViewSent={() => setSentOpen(true)}
       />
+      {sentOpen && (
+        <SentWithdrawDialog
+          date={date}
+          group={group}
+          sheetSlot={sheetSlot}
+          onClose={() => setSentOpen(false)}
+        />
+      )}
       {splitRow && (
         <WithdrawSplitDialog
           row={splitRow}
@@ -1156,11 +1234,12 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
           }}
         />
       )}
+      )}
     </section>
   );
 }
 
-function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, mark, freshIds, onSplit }) {
+function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, mark, freshIds, onSplit, onViewSent }) {
   const share = total > 0 ? Math.min(100, Math.round((got / total) * 100)) : 0;
   return (
     <article className={`pipeline-card is-${tone}`}>
@@ -1197,6 +1276,9 @@ function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, ma
             </li>
           ))}
         </ul>
+      )}
+      {onViewSent && (
+        <button type="button" className="pipeline-view-all" onClick={onViewSent}>View all Sent Withdraw transactions</button>
       )}
     </article>
   );
