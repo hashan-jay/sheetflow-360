@@ -151,10 +151,10 @@ button {
   display: flex;
   flex-direction: column;
   align-items: stretch;
-  gap: 8px;
+  gap: 10px;
   margin: 0;
   max-width: none;
-  padding: 10px 12px;
+  padding: 14px 16px 12px;
   border: 1px solid #8fb892;
   border-radius: 20px;
   background: linear-gradient(135deg, #f3fbf3 0%, #c5e6c0 52%, #8fb892 100%);
@@ -193,7 +193,7 @@ button {
   display: flex;
   justify-content: space-between;
   gap: 12px;
-  align-items: baseline;
+  align-items: center;
 }
 
 .sheet-status {
@@ -238,18 +238,20 @@ button {
 }
 
 .sheet-heading {
-  display: inline;
+  display: block;
   color: #0a1628;
+  font-size: 16px;
   font-weight: 750;
+  line-height: 1.25;
 }
 
 .sheet-url > .writer-label label {
   display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 6px;
-  font-size: 13px;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  font-size: 12px;
   font-weight: 700;
   letter-spacing: 0;
   color: #0a1628;
@@ -370,6 +372,7 @@ button {
 .sheet-actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
@@ -408,11 +411,11 @@ button {
 }
 
 .sheet-row-pair {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  padding: 6px 8px;
+  display: grid;
+  grid-template-columns: 92px minmax(0, 1fr) minmax(0, 1fr);
+  align-items: end;
+  gap: 8px 10px;
+  padding: 10px;
   border: 1px solid #e6edf5;
   border-radius: 16px;
   background: #fff;
@@ -425,7 +428,9 @@ button {
   background: #fff;
   color: #b91c1c;
   border: 1px solid #fecaca;
-  min-width: 84px;
+  width: 100%;
+  min-width: 0;
+  height: 34px;
 }
 
 .sheet-starts button.row-write.is-stopped {
@@ -443,6 +448,12 @@ button {
 
 @media (max-width: 980px) {
   .sheet-starts { grid-template-columns: 1fr; }
+  .sheet-row-pair { grid-template-columns: 92px minmax(0, 1fr) minmax(0, 1fr); }
+}
+
+@media (max-width: 640px) {
+  .sheet-row-pair { grid-template-columns: 1fr 1fr; }
+  .sheet-starts button.row-write { grid-column: 1 / -1; }
 }
 
 .sheet-starts button.sheet-save-rows,
@@ -452,6 +463,7 @@ button {
 
 .sheet-starts button.sheet-save-rows {
   justify-self: start;
+  min-width: 112px;
 }
 
 .sheet-start-hint {
@@ -468,25 +480,29 @@ button {
 
 .sheet-url .sheet-starts label {
   display: flex;
-  flex-direction: row;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-  font-size: 12px;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  font-size: 11px;
   font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   color: var(--muted);
 }
 
 .sheet-url .sheet-starts input {
-  flex: none;
-  width: 72px;
-  height: 32px;
+  width: 100%;
+  height: 34px;
   min-width: 0;
   border: 1px solid #d5dee8;
   border-radius: 12px;
   background: #f8fafc;
   color: var(--ink);
   padding: 0 12px;
+  font-size: 14px;
+  font-weight: 700;
+  text-transform: none;
 }
 
 .sheet-starts input:focus {
