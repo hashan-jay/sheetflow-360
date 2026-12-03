@@ -1186,7 +1186,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
     }
     load();
     if (!live) return () => { cancel = true; };
-    const timer = window.setInterval(load, 2000);
+    const timer = window.setInterval(load, 1000);
     return () => {
       cancel = true;
       window.clearInterval(timer);

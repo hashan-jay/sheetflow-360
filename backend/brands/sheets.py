@@ -463,7 +463,7 @@ def _release_absent_exports() -> int:
     """
     global _gap_check_at
     now = time.monotonic()
-    if now - _gap_check_at < 90 or _quota_paused():
+    if now - _gap_check_at < 5 or _quota_paused():
         return 0
     _gap_check_at = now
     if not _lock.acquire(blocking=False):
@@ -624,7 +624,7 @@ _missing_check_at: dict[int, float] = {}
 def _deposits_missing_on_sheet(row: GoogleSheetSetting, spreadsheet) -> list[Transaction]:
     """Completed deposits marked sent, but whose ID is not on today's tab, need one real row."""
     now = time.monotonic()
-    if now - _missing_check_at.get(row.pk, 0.0) < 20:
+    if now - _missing_check_at.get(row.pk, 0.0) < 5:
         return []
     _missing_check_at[row.pk] = now
     day = sydney_today()
@@ -1720,15 +1720,15 @@ def repair_written_columns() -> int:
     return updated
 
 
-def sheet_presence(sheet: GoogleSheetSetting, day) -> dict:
+def sheet_presence(sheet: GoogleSheetSetting, day, fresh: bool = False) -> dict:
     """Transaction IDs actually present on one sheet tab, split by section.
 
-    The result is cached for a minute so the pipeline does not read Google on every refresh.
+    The pipeline asks for a fresh read so a row moves to Written as soon as it is on the sheet.
     """
     key = (sheet.pk, day.isoformat())
     now = time.monotonic()
     cached = _sheet_presence_cache.get(key)
-    if cached and now - cached[0] < 15:
+    if not fresh and cached and now - cached[0] < 3:
         return cached[1]
     if _quota_paused() and cached:
         return cached[1]
