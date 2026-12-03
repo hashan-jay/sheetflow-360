@@ -575,10 +575,18 @@ def _export_pending(limit: int, only_slot: int | None = None, group: str | None 
         deposit_start = row.deposit_start_row or DEFAULT_DEPOSIT_START
         withdraw_start = row.withdraw_start_row or DEFAULT_WITHDRAW_START
         pending = _pending_for_sheet(row.slot, limit, _enabled_types(row), row.group or "KABOOM77")
+        try:
+            spreadsheet = _open_spreadsheet(normalize_google_sheet_id(row.sheet_url), row.group or "KABOOM77")
+        except Exception as exc:
+            message = _sheet_error(exc)
+            log.warning("%s write failed: %s", sheet_label(row.slot), message)
+            GoogleSheetSetting.objects.filter(pk=row.pk).update(last_error=message)
+            continue
+        if row.deposits_enabled:
+            pending = list(pending) + _deposits_missing_on_sheet(row, spreadsheet)
         if not pending:
             continue
         try:
-            spreadsheet = _open_spreadsheet(normalize_google_sheet_id(row.sheet_url), row.group or "KABOOM77")
             written, errors = _write_cashbook(
                 spreadsheet,
                 pending,
@@ -608,6 +616,41 @@ def _enabled_types(row: GoogleSheetSetting) -> list[str]:
     if row.deposits_enabled:
         return ["DEPOSIT"]
     return []
+
+
+_missing_check_at: dict[int, float] = {}
+
+
+def _deposits_missing_on_sheet(row: GoogleSheetSetting, spreadsheet) -> list[Transaction]:
+    """Completed deposits marked sent, but whose ID is not on today's tab, need one real row."""
+    now = time.monotonic()
+    if now - _missing_check_at.get(row.pk, 0.0) < 20:
+        return []
+    _missing_check_at[row.pk] = now
+    day = sydney_today()
+    worksheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == str(day.day)), None)
+    if worksheet is None or _sheet_is_locked(worksheet):
+        return []
+    try:
+        present = {str(value).strip() for value in worksheet.col_values(7) if str(value).strip()}
+    except Exception as exc:
+        log.warning("Could not compare deposits with the sheet: %s", str(exc).splitlines()[0][:200])
+        return []
+    marked = list(
+        Transaction.objects.filter(
+            txn_date=day,
+            status="COMPLETED",
+            type="DEPOSIT",
+            brand__is_active=True,
+            brand__group=row.group or "KABOOM77",
+            sheet_exports__slot=row.slot,
+        ).select_related("brand")
+    )
+    missing = [item for item in marked if item.external_id and item.external_id not in present]
+    if not missing:
+        return []
+    SheetExport.objects.filter(slot=row.slot, transaction__in=missing).delete()
+    return missing
 
 
 def _pending_for_sheet(slot: int, limit: int, types: list[str] | None = None, group: str = "KABOOM77") -> list[Transaction]:
@@ -1685,7 +1728,7 @@ def sheet_presence(sheet: GoogleSheetSetting, day) -> dict:
     key = (sheet.pk, day.isoformat())
     now = time.monotonic()
     cached = _sheet_presence_cache.get(key)
-    if cached and now - cached[0] < 60:
+    if cached and now - cached[0] < 15:
         return cached[1]
     if _quota_paused() and cached:
         return cached[1]
