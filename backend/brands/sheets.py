@@ -906,12 +906,16 @@ def _write_payment_methods(
         key = str(value).strip()
         if key and key not in positions:
             positions[key] = index
+    banks = worksheet.col_values(3)
     ranges = []
     for item in items:
         slot = positions.get(item.external_id)
         if slot is None:
             continue
         if _row_is_held(slot, withdraw_start, "DEPOSIT" in allowed, "WITHDRAW" in allowed, deposit_end, withdraw_end):
+            continue
+        current = banks[slot - 1].strip() if slot - 1 < len(banks) else ""
+        if current:
             continue
         ranges.append({"range": f"C{slot}", "values": [[_match_bank(item.method.strip(), _bank_dropdown(worksheet))]]})
     for offset in range(0, len(ranges), 200):
@@ -1143,9 +1147,11 @@ def _patch_gateway_tabs(tabs, grouped: dict[str, list[Transaction]], withdraw_st
             row_number, current = found
             if _row_is_held(row_number, withdraw_start, allowed is None or "DEPOSIT" in allowed, allowed is None or "WITHDRAW" in allowed, deposit_end, withdraw_end):
                 continue
+            if current:
+                continue
             method = item.method.strip()
             matched = _match_bank(method, choices)
-            if not matched or current == matched:
+            if not matched:
                 continue
             ranges.append({"range": f"C{row_number}", "values": [[matched]]})
         for offset in range(0, len(ranges), 200):
@@ -1428,24 +1434,31 @@ def _snap_bank_spacing(worksheet, choices: list[str], withdraw_start: int, write
 
 
 def _align_existing_banks(worksheet, items: list[Transaction], choices: list[str]) -> None:
-    """Point Bank cells already on this tab at the matching dropdown entry. Other columns stay as they are."""
+    """Fill a blank Bank cell only. A bank already on the sheet, including one the user changed, stays."""
     if not items or not choices:
         return
     banks = worksheet.col_values(3)
+    names = worksheet.col_values(4)
     ids = worksheet.col_values(7)
     positions: dict[str, int] = {}
     for index, value in enumerate(ids, start=1):
         key = str(value).strip()
-        if key and key not in positions:
-            positions[key] = index
+        if not key or key in positions:
+            continue
+        sheet_name = names[index - 1].strip() if index - 1 < len(names) else ""
+        positions[key] = index
+        positions[f"{key}\n{sheet_name.casefold()}"] = index
     ranges = []
     for item in items:
-        row_number = positions.get(item.external_id)
+        name = (item.player_name or "").strip()
+        row_number = positions.get(f"{item.external_id}\n{name.casefold()}") or positions.get(item.external_id)
         if row_number is None:
             continue
         current = banks[row_number - 1].strip() if row_number - 1 < len(banks) else ""
+        if current:
+            continue
         matched = _match_bank(_sheet_bank(item), choices)
-        if not matched or current == matched:
+        if not matched:
             continue
         ranges.append({"range": f"C{row_number}", "values": [[matched]]})
     for offset in range(0, len(ranges), 200):
@@ -1635,6 +1648,7 @@ def repair_written_columns() -> int:
             if worksheet is None or _sheet_is_locked(worksheet):
                 continue
             ids = worksheet.col_values(7)
+            banks = worksheet.col_values(3)
             positions = {}
             for index, value in enumerate(ids, start=1):
                 key = str(value).strip()
@@ -1648,12 +1662,13 @@ def repair_written_columns() -> int:
                     continue
                 if _row_is_held(row_number, held_withdraw, row.deposits_enabled, row.withdrawals_enabled, row.deposit_end_row or 0, row.withdraw_end_row or 0):
                     continue
-                ranges.append(
-                    {
-                        "range": f"C{row_number}:D{row_number}",
-                        "values": [[_match_bank(_sheet_bank(item), _bank_dropdown(worksheet)), (item.player_name or "").strip()]],
-                    }
-                )
+                current = banks[row_number - 1].strip() if row_number - 1 < len(banks) else ""
+                if current:
+                    continue
+                matched = _match_bank(_sheet_bank(item), _bank_dropdown(worksheet))
+                if not matched:
+                    continue
+                ranges.append({"range": f"C{row_number}", "values": [[matched]]})
             for offset in range(0, len(ranges), 200):
                 chunk = ranges[offset : offset + 200]
                 if chunk:
