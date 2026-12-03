@@ -354,20 +354,26 @@ function GroupCard({ group, email, draft, busy, onEmail, onDraft, onSave, onSave
         <h3>Critical Settings</h3>
         <span>{group.live ? "Live group" : "Saved only, not writing yet"}</span>
       </header>
-      <label>
-        JSON file name
-        <input value={email} onChange={(event) => onEmail(event.target.value)} placeholder="betmeth.json" />
-      </label>
-      <button type="button" className="primary settings-file-save" disabled={busy || !typed} onClick={() => onSaveFile(group.code)}>
-        {busy ? "Saving…" : "Save"}
-      </button>
-      {showStatus && group.file_status === "found" && <p className="settings-file-found">FILE FOUND</p>}
-      {showStatus && group.file_status === "missing" && <p className="settings-file-missing">The file is missing.</p>}
-      {showStatus && group.file_status === "found" && group.google_email && (
-        <p className="settings-account"><span>Google service account</span>{group.google_email}</p>
+      <div className="settings-file">
+        <label>
+          JSON file name
+          <input value={email} onChange={(event) => onEmail(event.target.value)} placeholder="betmeth.json" />
+        </label>
+        <button type="button" className="primary settings-file-save" disabled={busy || !typed} onClick={() => onSaveFile(group.code)}>
+          {busy ? "Saving…" : "Save"}
+        </button>
+      </div>
+      {(showStatus && (group.file_status === "found" || group.file_status === "missing")) && (
+        <div className="settings-file-meta">
+          {group.file_status === "found" && <p className="settings-file-found">FILE FOUND</p>}
+          {group.file_status === "missing" && <p className="settings-file-missing">The file is missing.</p>}
+          {group.file_status === "found" && group.google_email && (
+            <p className="settings-account"><span>Google service account</span>{group.google_email}</p>
+          )}
+        </div>
       )}
       <div className="settings-split">
-        <div>
+        <div className="settings-panel">
           <h4>Add a brand</h4>
           <div className="settings-form">
             <label>
@@ -386,7 +392,7 @@ function GroupCard({ group, email, draft, busy, onEmail, onDraft, onSave, onSave
               Merchant ID
               <input value={draft.merchant_id} onChange={(event) => onDraft({ ...draft, merchant_id: event.target.value })} />
             </label>
-            <label>
+            <label className="settings-span">
               Token
               <input value={draft.token} onChange={(event) => onDraft({ ...draft, token: event.target.value })} />
             </label>
@@ -407,10 +413,13 @@ function GroupCard({ group, email, draft, busy, onEmail, onDraft, onSave, onSave
                   <span>{brand.active ? "Running" : "Saved"}</span>
                 </header>
                 {brand.error ? <p className="settings-api-error">{brand.error}</p> : null}
-                <p><span>Brand name</span>{brand.name}</p>
-                <p><span>API domain</span>{brand.domain || "—"}</p>
-                <p><span>Access ID</span>{brand.access_id || "—"}</p>
-                <p><span>Token</span>{brand.token || "—"}</p>
+                <div className="settings-key-fields">
+                  <p><span>Brand name</span>{brand.name}</p>
+                  <p><span>API domain</span>{brand.domain || "—"}</p>
+                  <p><span>Access ID</span>{brand.access_id || "—"}</p>
+                  <p><span>Merchant ID</span>{brand.merchant_id || "—"}</p>
+                  <p className="settings-span"><span>Token</span>{brand.token || "—"}</p>
+                </div>
                 <div className="settings-key-actions">
                   <button type="button" className="settings-edit" onClick={() => onEdit(brand)}>Edit</button>
                   <button type="button" className="settings-delete" onClick={() => onDelete(brand)}>Delete</button>
