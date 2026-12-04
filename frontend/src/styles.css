@@ -4264,6 +4264,59 @@ button.stats-net.selected {
   color: #f0f9ff;
 }
 
+.pipeline {
+  gap: 12px;
+  align-items: start;
+}
+.pipeline-bar {
+  align-items: center;
+  min-height: 44px;
+}
+.pipeline-bar p {
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.pipeline-card {
+  padding: 14px 14px 12px;
+  border-radius: 18px;
+  box-shadow: 0 10px 24px rgba(23, 32, 51, 0.04);
+}
+.pipeline-card:hover { transform: none; }
+.pipeline-card.is-received { box-shadow: inset 3px 0 0 #65a30d, 0 10px 24px rgba(23, 32, 51, 0.04); }
+.pipeline-card.is-pending { box-shadow: inset 3px 0 0 #d97706, 0 10px 24px rgba(23, 32, 51, 0.04); }
+.pipeline-card.is-written { box-shadow: inset 3px 0 0 #0f766e, 0 10px 24px rgba(23, 32, 51, 0.04); }
+.pipeline-card header { align-items: center; }
+.pipeline-card h3 {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.pipeline-card header strong {
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.04em;
+}
+.pipeline-meter { height: 4px; margin-top: 10px; }
+.pipeline-card ul {
+  margin-top: 10px;
+  padding-right: 2px;
+}
+.pipeline-card li {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  gap: 10px;
+}
+.pipeline-empty {
+  margin-top: 14px;
+  padding: 18px 8px;
+  text-align: center;
+}
+.pipeline-view-all { margin-top: 12px; height: 38px; }
+
 @media (prefers-reduced-motion: reduce) {
   .login-grid,
   .login-scan,
