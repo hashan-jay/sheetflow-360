@@ -1290,7 +1290,6 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
           }}
         />
       )}
-      )}
     </section>
   );
 }

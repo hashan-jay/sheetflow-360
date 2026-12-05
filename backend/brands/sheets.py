@@ -1295,12 +1295,38 @@ def _dropdown_range_values(spreadsheet, raw: str) -> list[str]:
     return found
 
 
+def _ubank_token(token: str) -> str:
+    """UBAU and UBANK are the same bank word in every account name."""
+    return "ubank" if token in {"ubau", "ubank"} else token
+
+
+def _normalize_ubank_label(text: str) -> str:
+    """Write UBANK in the sheet when the API bank code is UBAU."""
+    parts = str(text or "").split()
+    if not parts:
+        return str(text or "").strip()
+    head = re.sub(r"[^a-z0-9]+", "", parts[0].casefold())
+    if head == "ubau":
+        parts[0] = "UBANK"
+    return " ".join(parts).strip()
+
+
 def _bank_key(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "", str(text or "").casefold())
+    """Compact bank id. UBAU and UBANK count as the same leading bank code."""
+    parts = []
+    for part in re.sub(r"[^a-z0-9]+", " ", str(text or "").casefold()).split():
+        parts.append(_ubank_token(part))
+    return "".join(parts)
 
 
 def _bank_tokens(text: str) -> tuple[str, ...]:
-    return tuple(sorted(part for part in re.sub(r"[^a-z0-9]+", " ", str(text or "").casefold()).split() if part))
+    return tuple(
+        sorted(
+            _ubank_token(part)
+            for part in re.sub(r"[^a-z0-9]+", " ", str(text or "").casefold()).split()
+            if part
+        )
+    )
 
 
 _BANK_SUFFIXES = {"au", "nz", "uk", "us", "sg"}
@@ -1327,11 +1353,6 @@ def _one_letter_apart(left: str, right: str) -> bool:
             return False
         skipped = True
     return True
-
-
-def _ubank_token(token: str) -> str:
-    """UBAU and UBANK are the same bank word in every account name."""
-    return "ubank" if token in {"ubau", "ubank"} else token
 
 
 def _token_gap(left: str, right: str) -> int | None:
@@ -1424,19 +1445,21 @@ def _match_bank(label: str, choices: list[str]) -> str:
     UBAU PHUONG LINH BUI matches UBANK PHUONG LINH BUI.
     MEGOAU HALLE CHERIE SMITH matches MEGO CHERIE SMITH.
     """
-    text = str(label or "").strip()
-    if not text or not choices:
+    text = _normalize_ubank_label(str(label or "").strip())
+    if not text:
+        return text
+    if not choices:
         return text
     for choice in choices:
         cleaned = choice.strip()
         choice_words = []
         for part in cleaned.split():
             key = re.sub(r"[^a-z0-9]+", "", part.casefold())
-            choice_words.append("ubank" if _ubank_token(key) == "ubank" else part.casefold())
+            choice_words.append(_ubank_token(key) if key else part.casefold())
         label_words = []
         for part in text.split():
             key = re.sub(r"[^a-z0-9]+", "", part.casefold())
-            label_words.append("ubank" if _ubank_token(key) == "ubank" else part.casefold())
+            label_words.append(_ubank_token(key) if key else part.casefold())
         if choice_words == label_words:
             return cleaned
     gateway = _gateway_dropdown(text, choices)
@@ -1457,7 +1480,7 @@ def _match_bank(label: str, choices: list[str]) -> str:
         if best_rank is None or rank < best_rank:
             best_rank = rank
             best_choice = choice
-    return best_choice.strip() or text.strip()
+    return best_choice.strip() or text
 
 
 def _snap_bank_spacing(worksheet, choices: list[str], withdraw_start: int, write_deposits: bool, write_withdrawals: bool, deposit_end: int, withdraw_end: int) -> None:
@@ -1486,9 +1509,13 @@ def _snap_bank_spacing(worksheet, choices: list[str], withdraw_start: int, write
 
 
 def _align_existing_banks(worksheet, items: list[Transaction], choices: list[str]) -> None:
-    """Fill a blank Bank cell only. A bank already on the sheet, including one the user changed, stays."""
+    """Fill blank Bank cells, and replace values that are not in the dropdown (such as UBAU…).
+
+    A bank already on the sheet that matches a dropdown entry, including one the user changed, stays.
+    """
     if not items or not choices:
         return
+    allowed = {choice.strip() for choice in choices if choice and choice.strip()}
     banks = worksheet.col_values(3)
     names = worksheet.col_values(4)
     ids = worksheet.col_values(7)
@@ -1507,10 +1534,10 @@ def _align_existing_banks(worksheet, items: list[Transaction], choices: list[str
         if row_number is None:
             continue
         current = banks[row_number - 1].strip() if row_number - 1 < len(banks) else ""
-        if current:
+        if current and current in allowed:
             continue
         matched = _match_bank(_sheet_bank(item), choices)
-        if not matched:
+        if not matched or matched == current:
             continue
         ranges.append({"range": f"C{row_number}", "values": [[matched]]})
     for offset in range(0, len(ranges), 200):
