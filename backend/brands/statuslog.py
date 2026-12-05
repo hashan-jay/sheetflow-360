@@ -1,4 +1,4 @@
-"""Read-only lines for the dashboard status log. Nothing here writes or starts a job."""
+﻿"""Read-only lines for the dashboard status log. Nothing here writes or starts a job."""
 from __future__ import annotations
 
 import json
@@ -37,8 +37,6 @@ def _ranges_ok(row: GoogleSheetSetting) -> bool:
 
 def _sheet_problem(label: str, message: str) -> str:
     text = message.lower()
-    if "service account key is missing" in text or "no such file" in text:
-        return message
     if any(word in text for word in ("permission", "403", "forbidden", "caller does not have")):
         return (
             f"{label} is not shared with the Google service account, "
@@ -111,7 +109,11 @@ def collect_status(group: str, day, brand: str = "") -> list[dict]:
             at,
         )]
 
-    lines = [_line("postgres-up", "info", "PostgreSQL is active.", at)]
+    brand_name = (brand or "").strip()
+    if brand_name.lower() == "all":
+        brand_name = ""
+    scope = brand_name or group
+    lines = [_line(f"postgres-up:{scope}", "info", f"PostgreSQL is active for {scope}.", at)]
     lines.extend(_credential_lines(group, at))
 
     sheets = list(GoogleSheetSetting.objects.filter(group=group, slot__in=(1, 2, 3)).order_by("slot"))
@@ -175,10 +177,6 @@ def collect_status(group: str, day, brand: str = "") -> list[dict]:
 
     if active_sheets:
         pending = list(
-            Transaction.objects.filter(
-                txn_date=day,
-                status="COMPLETED",
-                type__in=["DEPOSIT", "WITHDRAW"],
             Transaction.objects            .filter(
                 txn_date=day,
                 status="COMPLETED",
@@ -186,8 +184,12 @@ def collect_status(group: str, day, brand: str = "") -> list[dict]:
                 brand__is_active=True,
                 brand__group=group,
                 **({"brand__name": brand_name} if brand_name else {}),
-        shown = 0
+            )
             .select_related("brand")
+            .prefetch_related("sheet_exports")
+            .order_by("-created_at", "-id")[:80]
+        )
+        shown = 0
         for item in pending:
             exported = {export.slot for export in item.sheet_exports.all()}
             for row in active_sheets:
@@ -201,23 +203,23 @@ def collect_status(group: str, day, brand: str = "") -> list[dict]:
                 lines.append(_line(
                     f"unwritten:{day.isoformat()}:{item.external_id}:{row.slot}",
                     "error",
-                    f"Transaction {item.external_id} has not been written to {label}.",
+                    f"Transaction {item.external_id} for {item.brand.name} has not been written to {label}.",
                     at,
                 ))
                 shown += 1
-                    f"Transaction {item.external_id} for {item.brand.name} has not been written to {label}.",
+                if shown >= 40:
                     break
             if shown >= 40:
                 break
-        del missing
-
-    for sync in BrandSync.objects.filter(day=day, brand__group=group).select_related("brand"):
-        message = (sync.message or "").strip()
 
     syncs = BrandSync.objects.filter(day=day, brand__group=group).select_related("brand")
     if brand_name:
         syncs = syncs.filter(brand__name=brand_name)
     for sync in syncs:
+        message = (sync.message or "").strip()
+        if not message:
+            lines.append(_line(
+                f"sync-ok:{sync.brand_id}:{day.isoformat()}",
                 "live",
                 f"{sync.brand.name} is live for {day.isoformat()} with {sync.row_count} saved rows.",
                 at,

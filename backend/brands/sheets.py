@@ -310,7 +310,7 @@ def _spreadsheet_title(sheet_id: str, group: str = "KABOOM77") -> str:
     try:
         return str(_open_spreadsheet(sheet_id, group).title or "").strip()[:200]
     except Exception as exc:
-        log.warning("Google Sheet title lookup failed: %s", str(exc).splitlines()[0][:300])
+        log.warning("Google Sheet title lookup failed: %s", _exc_first_line(exc, 300))
         return ""
 
 
@@ -480,7 +480,7 @@ def _release_absent_exports() -> int:
                 spreadsheet = _open_spreadsheet(normalize_google_sheet_id(row.sheet_url), row.group or "KABOOM77")
                 worksheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == str(day.day)), None)
             except Exception as exc:
-                log.warning("%s gap check skipped: %s", sheet_label(row.slot), str(exc).splitlines()[0][:180])
+                log.warning("%s gap check skipped: %s", sheet_label(row.slot), _exc_first_line(exc, 180))
                 continue
             if worksheet is None or _sheet_is_locked(worksheet):
                 continue
@@ -634,7 +634,7 @@ def _deposits_missing_on_sheet(row: GoogleSheetSetting, spreadsheet) -> list[Tra
     try:
         present = {str(value).strip() for value in worksheet.col_values(7) if str(value).strip()}
     except Exception as exc:
-        log.warning("Could not compare deposits with the sheet: %s", str(exc).splitlines()[0][:200])
+        log.warning("Could not compare deposits with the sheet: %s", _exc_first_line(exc, 200))
         return []
     marked = list(
         Transaction.objects.filter(
@@ -687,7 +687,7 @@ def _locked_sheet_ids(spreadsheet) -> set[int]:
     try:
         meta = spreadsheet.fetch_sheet_metadata({"fields": "sheets(properties.sheetId,protectedRanges.range)"})
     except Exception as exc:
-        log.warning("Could not read sheet locks: %s", str(exc).splitlines()[0][:200])
+        log.warning("Could not read sheet locks: %s", _exc_first_line(exc, 200))
         spreadsheet._kaboom_locked = locked
         return locked
     for sheet in meta.get("sheets") or []:
@@ -716,9 +716,18 @@ def _pause_for_quota() -> None:
     _quota_pause_until = time.monotonic() + 90
 
 
+def _exc_first_line(exc: object, limit: int = 500) -> str:
+    if isinstance(exc, str):
+        text = exc
+    else:
+        lines = str(exc).splitlines()
+        text = lines[0] if lines else type(exc).__name__
+    return text[:limit]
+
+
 def _sheet_error(exc: object) -> str:
     """Hide Google's one-minute read limit. Writing continues when the minute passes."""
-    message = str(exc).splitlines()[0][:500] if not isinstance(exc, str) else exc
+    message = _exc_first_line(exc)
     if "Quota exceeded" in message or "[429]" in message:
         _pause_for_quota()
         return ""
@@ -1161,7 +1170,7 @@ def patch_gateway_banks() -> int:
             )
         return updated
     except Exception as exc:
-        message = str(exc).splitlines()[0][:500]
+        message = _exc_first_line(exc, 500)
         log.warning("Google Sheet payment-method update failed: %s", message)
         return 0
     finally:
@@ -1235,7 +1244,7 @@ def _read_dropdown(worksheet, column: str, start_row: int = 105, end_row: int = 
             }
         )
     except Exception as exc:
-        log.warning("Bank dropdown lookup failed: %s", str(exc).splitlines()[0][:300])
+        log.warning("Bank dropdown lookup failed: %s", _exc_first_line(exc, 300))
         return []
     rule = None
     for sheet in meta.get("sheets") or []:
@@ -1272,7 +1281,7 @@ def _dropdown_range_values(spreadsheet, raw: str) -> list[str]:
     try:
         result = spreadsheet.values_get(ref)
     except Exception as exc:
-        log.warning("Bank dropdown range failed: %s", str(exc).splitlines()[0][:300])
+        log.warning("Bank dropdown range failed: %s", _exc_first_line(exc, 300))
         return []
     found: list[str] = []
     seen: set[str] = set()
@@ -1472,7 +1481,7 @@ def _snap_bank_spacing(worksheet, choices: list[str], withdraw_start: int, write
         try:
             worksheet.batch_update(chunk, value_input_option="USER_ENTERED")
         except Exception as exc:
-            log.warning("Bank dropdown spacing update skipped: %s", str(exc).splitlines()[0][:200])
+            log.warning("Bank dropdown spacing update skipped: %s", _exc_first_line(exc, 200))
             return
 
 
@@ -1592,7 +1601,7 @@ def _copy_owner_validation(worksheet) -> None:
         )
         worksheet._kaboom_owner_copied = True
     except Exception as exc:
-        log.warning("Company Owner dropdown update failed: %s", str(exc).splitlines()[0][:300])
+        log.warning("Company Owner dropdown update failed: %s", _exc_first_line(exc, 300))
 
 
 def _clear_blank_category(
@@ -1897,7 +1906,7 @@ def _column_dropdowns(worksheet, columns: tuple[str, ...], rows: tuple[int, ...]
             }
         )
     except Exception as exc:
-        log.warning("Withdraw dropdown lookup failed: %s", str(exc).splitlines()[0][:300])
+        log.warning("Withdraw dropdown lookup failed: %s", _exc_first_line(exc, 300))
         return {}
     blocks = []
     for sheet in meta.get("sheets") or []:
