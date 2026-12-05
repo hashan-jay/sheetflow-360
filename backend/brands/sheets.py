@@ -33,6 +33,7 @@ _gap_check_at = 0.0
 _gateway_patch = threading.Event()
 _writer_started = False
 _writer_guard = threading.Lock()
+_warn_at: dict[str, float] = {}
 
 SECRETS = Path(settings.BASE_DIR).parent / "secrets"
 CREDENTIALS = SECRETS / "google-sheets.json"
@@ -87,6 +88,23 @@ def credentials_file_status(name: str) -> str:
     if path is None or not path.is_file():
         return "missing"
     return "found"
+
+
+def credentials_ready(group: str = "KABOOM77") -> bool:
+    """True when this group has a service-account JSON that can open Google Sheets."""
+    return credentials_path(group).is_file()
+
+
+def _warn_throttled(key: str, message: str, every: float = 120.0) -> None:
+    """Log repeated Google Sheet noise at most once per interval."""
+    if not message:
+        return
+    now = time.monotonic()
+    if now - _warn_at.get(key, 0.0) < every:
+        return
+    _warn_at[key] = now
+    log.warning("%s", message)
+
 
 DEFAULT_SHEET_URL = (
     "https://docs.google.com/spreadsheets/d/1AsiDeo0e08NEehnnsJZGd29dVXLIMlQ-KaUF_-mW-zY/edit?gid=2040112683"
@@ -150,11 +168,14 @@ def sheet_setting(slot: int = 1, group: str = "KABOOM77") -> GoogleSheetSetting:
 
 
 def active_sheet_settings() -> list[GoogleSheetSetting]:
-    """Sheets that should receive live writes: a saved link, and not blocked."""
+    """Sheets that should receive live writes: a saved link, credentials, and not blocked."""
     ensure_sheet_slots()
     rows = []
     for row in GoogleSheetSetting.objects.filter(slot__in=SHEET_SLOTS).order_by("group", "slot"):
+        group = row.group or "KABOOM77"
         if row.blocked or not row.auto_sync or not normalize_google_sheet_id(row.sheet_url):
+            continue
+        if not credentials_ready(group):
             continue
         rows.append(row)
     return rows
@@ -305,20 +326,23 @@ def _sheet_public(row: GoogleSheetSetting) -> dict:
 
 
 def _spreadsheet_title(sheet_id: str, group: str = "KABOOM77") -> str:
-    if not sheet_id:
+    if not sheet_id or not credentials_ready(group):
         return ""
     try:
         return str(_open_spreadsheet(sheet_id, group).title or "").strip()[:200]
     except Exception as exc:
-        log.warning("Google Sheet title lookup failed: %s", _exc_first_line(exc, 300))
+        message = _sheet_error(exc)
+        if message:
+            _warn_throttled(f"title-{group}", f"Google Sheet title lookup failed: {message}", 120)
         return ""
 
 
 def _fill_missing_sheet_names() -> None:
     for row in GoogleSheetSetting.objects.filter(slot__in=SHEET_SLOTS):
-        if row.sheet_name or not normalize_google_sheet_id(row.sheet_url):
+        group = row.group or "KABOOM77"
+        if row.sheet_name or not normalize_google_sheet_id(row.sheet_url) or not credentials_ready(group):
             continue
-        title = _spreadsheet_title(normalize_google_sheet_id(row.sheet_url), row.group or "KABOOM77")
+        title = _spreadsheet_title(normalize_google_sheet_id(row.sheet_url), group)
         if not title:
             continue
         GoogleSheetSetting.objects.filter(pk=row.pk, sheet_name="").update(sheet_name=title)
@@ -474,7 +498,7 @@ def _release_absent_exports() -> int:
     """
     global _gap_check_at
     now = time.monotonic()
-    if now - _gap_check_at < 5 or _quota_paused():
+    if now - _gap_check_at < 60 or _quota_paused():
         return 0
     _gap_check_at = now
     if not _lock.acquire(blocking=False):
@@ -490,12 +514,18 @@ def _release_absent_exports() -> int:
             try:
                 spreadsheet = _open_spreadsheet(normalize_google_sheet_id(row.sheet_url), row.group or "KABOOM77")
                 worksheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == str(day.day)), None)
+                if worksheet is None or _sheet_is_locked(worksheet):
+                    continue
+                _ids, present = _tab_ids(worksheet, fresh=True)
             except Exception as exc:
-                log.warning("%s gap check skipped: %s", sheet_label(row.slot), _exc_first_line(exc, 180))
+                message = _sheet_error(exc)
+                if message:
+                    _warn_throttled(
+                        f"gap-{row.pk}",
+                        f"{sheet_label(row.slot)} gap check skipped: {message}",
+                        120,
+                    )
                 continue
-            if worksheet is None or _sheet_is_locked(worksheet):
-                continue
-            _ids, present = _tab_ids(worksheet, fresh=True)
             released += _forget_missing_exports(
                 row.slot,
                 day,
@@ -530,11 +560,13 @@ def start_writer() -> None:
 
 def _writer_loop() -> None:
     while True:
-        _wake.wait(timeout=1)
+        _wake.wait(timeout=5 if _quota_paused() else 1)
         _wake.clear()
         try:
             close_old_connections()
             while True:
+                if _quota_paused():
+                    break
                 count = export_pending(limit=200)
                 if count < 0:
                     time.sleep(0.25)
@@ -542,12 +574,15 @@ def _writer_loop() -> None:
                 if count == 0:
                     break
                 time.sleep(0.2)
-            _release_absent_exports()
-            if _gateway_patch.is_set():
+            if not _quota_paused():
+                _release_absent_exports()
+            if _gateway_patch.is_set() and not _quota_paused():
                 _gateway_patch.clear()
                 patch_gateway_banks()
-        except Exception:
-            log.exception("Google Sheet export failed")
+        except Exception as exc:
+            message = _sheet_error(exc)
+            if message:
+                _warn_throttled("export-failed", f"Google Sheet export failed: {message}", 60)
         finally:
             close_old_connections()
 
@@ -578,6 +613,8 @@ def _export_pending(limit: int, only_slot: int | None = None, group: str | None 
         return 0
     written_total = 0
     for row in sheets:
+        if _quota_paused():
+            break
         deposit_start = row.deposit_start_row or DEFAULT_DEPOSIT_START
         withdraw_start = row.withdraw_start_row or DEFAULT_WITHDRAW_START
         pending = _pending_for_sheet(row.slot, limit, _enabled_types(row), row.group or "KABOOM77")
@@ -585,11 +622,15 @@ def _export_pending(limit: int, only_slot: int | None = None, group: str | None 
             spreadsheet = _open_spreadsheet(normalize_google_sheet_id(row.sheet_url), row.group or "KABOOM77")
         except Exception as exc:
             message = _sheet_error(exc)
-            log.warning("%s write failed: %s", sheet_label(row.slot), message)
-            GoogleSheetSetting.objects.filter(pk=row.pk).update(last_error=message)
+            if message:
+                _warn_throttled(
+                    f"write-open-{row.pk}",
+                    f"{sheet_label(row.slot)} write failed: {message}",
+                    120,
+                )
+                GoogleSheetSetting.objects.filter(pk=row.pk).update(last_error=message[:500])
             continue
-        if row.deposits_enabled:
-            pending = list(pending) + _deposits_missing_on_sheet(row, spreadsheet)
+        # Gap check re-queues IDs deleted from the sheet; avoid an extra fresh read here.
         if not pending:
             continue
         try:
@@ -603,12 +644,17 @@ def _export_pending(limit: int, only_slot: int | None = None, group: str | None 
                 write_withdrawals=False,
                 deposit_end=row.deposit_end_row or 0,
                 withdraw_end=row.withdraw_end_row or 0,
-                fresh_ids=True,
+                fresh_ids=False,
             )
         except Exception as exc:
             message = _sheet_error(exc)
-            log.warning("%s write failed: %s", sheet_label(row.slot), message)
-            GoogleSheetSetting.objects.filter(pk=row.pk).update(last_error=message)
+            if message:
+                _warn_throttled(
+                    f"write-{row.pk}",
+                    f"{sheet_label(row.slot)} write failed: {message}",
+                    120,
+                )
+                GoogleSheetSetting.objects.filter(pk=row.pk).update(last_error=message[:500])
             continue
         GoogleSheetSetting.objects.filter(pk=row.pk).update(
             last_error=_sheet_error(" ".join(errors))[:500],
@@ -630,18 +676,26 @@ _missing_check_at: dict[int, float] = {}
 
 def _deposits_missing_on_sheet(row: GoogleSheetSetting, spreadsheet) -> list[Transaction]:
     """Completed deposits marked sent, but whose ID is not on today's tab, need one real row."""
+    if _quota_paused():
+        return []
     now = time.monotonic()
-    if now - _missing_check_at.get(row.pk, 0.0) < 5:
+    if now - _missing_check_at.get(row.pk, 0.0) < 120:
         return []
     _missing_check_at[row.pk] = now
     day = sydney_today()
-    worksheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == str(day.day)), None)
-    if worksheet is None or _sheet_is_locked(worksheet):
-        return []
     try:
+        worksheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == str(day.day)), None)
+        if worksheet is None or _sheet_is_locked(worksheet):
+            return []
         _ids, present = _tab_ids(worksheet, fresh=True)
     except Exception as exc:
-        log.warning("Could not compare deposits with the sheet: %s", _exc_first_line(exc, 200))
+        message = _sheet_error(exc)
+        if message:
+            _warn_throttled(
+                f"missing-{row.pk}",
+                f"Could not compare deposits with the sheet: {message}",
+                120,
+            )
         return []
     marked = list(
         Transaction.objects.filter(
@@ -694,7 +748,9 @@ def _locked_sheet_ids(spreadsheet) -> set[int]:
     try:
         meta = spreadsheet.fetch_sheet_metadata({"fields": "sheets(properties.sheetId,protectedRanges.range)"})
     except Exception as exc:
-        log.warning("Could not read sheet locks: %s", _exc_first_line(exc, 200))
+        message = _sheet_error(exc)
+        if message:
+            _warn_throttled("sheet-locks", f"Could not read sheet locks: {message}", 120)
         spreadsheet._kaboom_locked = locked
         return locked
     for sheet in meta.get("sheets") or []:
@@ -732,11 +788,18 @@ def _exc_first_line(exc: object, limit: int = 500) -> str:
     return text[:limit]
 
 
+def _is_protected_cell_error(message: str) -> bool:
+    text = message.casefold()
+    return "protected cell" in text or "protectedranges" in text
+
+
 def _sheet_error(exc: object) -> str:
     """Hide Google's one-minute read limit. Writing continues when the minute passes."""
     message = _exc_first_line(exc)
     if "Quota exceeded" in message or "[429]" in message:
         _pause_for_quota()
+        return ""
+    if _is_protected_cell_error(message):
         return ""
     return message
 
@@ -864,7 +927,7 @@ def _write_cashbook(
             message = _sheet_error(exc)
             if message:
                 errors.append(f"Tab {title}: {message[:180]}")
-            log.warning("Google Sheet tab %s failed: %s", title, exc)
+                _warn_throttled(f"tab-{title}", f"Google Sheet tab {title} failed: {message}", 60)
             if _quota_paused():
                 break
     return written, errors
@@ -1019,7 +1082,7 @@ def _tab_ids(worksheet, fresh: bool = False) -> tuple[list[str], set[str]]:
     if fresh:
         _invalidate_tab_ids(worksheet)
     cached = getattr(worksheet, "_kaboom_ids", None)
-    if isinstance(cached, tuple) and len(cached) == 3 and now - cached[1] < 20:
+    if isinstance(cached, tuple) and len(cached) == 3 and now - cached[1] < 45:
         return cached[0], cached[2]
     ids: list[str] = []
     existing: set[str] = set()
@@ -1204,8 +1267,9 @@ def patch_gateway_banks() -> int:
             )
         return updated
     except Exception as exc:
-        message = _exc_first_line(exc, 500)
-        log.warning("Google Sheet payment-method update failed: %s", message)
+        message = _sheet_error(exc) or _exc_first_line(exc, 500)
+        if message:
+            _warn_throttled("payment-method", f"Google Sheet payment-method update failed: {message}", 120)
         return 0
     finally:
         _lock.release()
@@ -1564,7 +1628,11 @@ def _snap_bank_spacing(worksheet, choices: list[str], withdraw_start: int, write
         try:
             worksheet.batch_update(chunk, value_input_option="USER_ENTERED")
         except Exception as exc:
-            log.warning("Bank dropdown spacing update skipped: %s", _exc_first_line(exc, 200))
+            message = _exc_first_line(exc, 200)
+            if _is_protected_cell_error(message):
+                _warn_throttled("bank-spacing-protected", f"Bank dropdown spacing update skipped: {message}", 300)
+            else:
+                _warn_throttled("bank-spacing", f"Bank dropdown spacing update skipped: {message}", 120)
             return
 
 
@@ -1688,7 +1756,13 @@ def _copy_owner_validation(worksheet) -> None:
         )
         worksheet._kaboom_owner_copied = True
     except Exception as exc:
-        log.warning("Company Owner dropdown update failed: %s", _exc_first_line(exc, 300))
+        message = _exc_first_line(exc, 300)
+        # Protected sheets cannot take this rule; stop retrying every write.
+        if _is_protected_cell_error(message):
+            worksheet._kaboom_owner_copied = True
+            _warn_throttled("owner-protected", f"Company Owner dropdown update failed: {message}", 300)
+        else:
+            _warn_throttled("owner-validation", f"Company Owner dropdown update failed: {message}", 120)
 
 
 def _clear_blank_category(
@@ -1952,6 +2026,8 @@ def _read_withdraw_form(group: str, slot: int | None) -> dict:
         row for row in GoogleSheetSetting.objects.filter(group=group, slot__in=(1, 2, 3)).order_by("slot")
         if (row.sheet_url or "").strip() and not row.blocked and (slot is None or row.slot == slot)
     ]
+    if not credentials_ready(group):
+        return {"banks": [], "statuses": [], "sources": [], "brands": []}
     partial = None
     for sheet in sheets:
         spreadsheet = _open_spreadsheet(normalize_google_sheet_id(sheet.sheet_url), sheet.group or "KABOOM77")
@@ -2076,6 +2152,8 @@ def _store_banks(group: str, choices: list[str]) -> None:
 def _read_withdraw_banks(group: str, slot: int | None) -> list[str]:
     choices: list[str] = []
     seen: set[str] = set()
+    if not credentials_ready(group):
+        return choices
     sheets = [
         row for row in GoogleSheetSetting.objects.filter(group=group, slot__in=(1, 2, 3)).order_by("slot")
         if (row.sheet_url or "").strip() and not row.blocked and (slot is None or row.slot == slot)
