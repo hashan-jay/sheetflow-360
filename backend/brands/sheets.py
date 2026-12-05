@@ -1329,38 +1329,69 @@ def _dropdown_range_values(spreadsheet, raw: str) -> list[str]:
     return found
 
 
+# API bank codes → sheet bank words used in Google Sheet dropdowns.
+_BANK_CODE_ALIASES: dict[str, tuple[str, ...]] = {
+    "ubau": ("ubank",),
+    "ubank": ("ubank",),
+    "vmau": ("virgin", "money"),
+    "virginmoney": ("virgin", "money"),
+}
+
+_BANK_CODE_LABELS: dict[str, tuple[str, ...]] = {
+    "ubau": ("UBANK",),
+    "vmau": ("VIRGIN", "MONEY"),
+}
+
+
 def _ubank_token(token: str) -> str:
-    """UBAU and UBANK are the same bank word in every account name."""
-    return "ubank" if token in {"ubau", "ubank"} else token
+    """Normalize one bank word. Prefer _expand_bank_tokens for full labels."""
+    expanded = _BANK_CODE_ALIASES.get(token)
+    if expanded and len(expanded) == 1:
+        return expanded[0]
+    return token
 
 
-def _normalize_ubank_label(text: str) -> str:
-    """Write UBANK in the sheet when the API bank code is UBAU."""
+def _expand_bank_tokens(parts: list[str]) -> list[str]:
+    """Turn API codes such as UBAU and VMAU into the sheet bank words."""
+    out: list[str] = []
+    for part in parts:
+        key = re.sub(r"[^a-z0-9]+", "", str(part or "").casefold())
+        if not key:
+            continue
+        alias = _BANK_CODE_ALIASES.get(key)
+        if alias:
+            out.extend(alias)
+        else:
+            out.append(key)
+    return out
+
+
+def _normalize_bank_label(text: str) -> str:
+    """Rewrite API bank codes to the Google Sheet bank names before matching."""
     parts = str(text or "").split()
     if not parts:
         return str(text or "").strip()
     head = re.sub(r"[^a-z0-9]+", "", parts[0].casefold())
-    if head == "ubau":
-        parts[0] = "UBANK"
+    replacement = _BANK_CODE_LABELS.get(head)
+    if replacement:
+        parts = [*replacement, *parts[1:]]
     return " ".join(parts).strip()
 
 
+def _normalize_ubank_label(text: str) -> str:
+    """Backward-compatible name for _normalize_bank_label."""
+    return _normalize_bank_label(text)
+
+
 def _bank_key(text: str) -> str:
-    """Compact bank id. UBAU and UBANK count as the same leading bank code."""
-    parts = []
-    for part in re.sub(r"[^a-z0-9]+", " ", str(text or "").casefold()).split():
-        parts.append(_ubank_token(part))
-    return "".join(parts)
+    """Compact bank id. UBAU/UBANK and VMAU/VIRGIN MONEY count as the same codes."""
+    raw = re.sub(r"[^a-z0-9]+", " ", str(text or "").casefold()).split()
+    return "".join(_expand_bank_tokens(raw))
 
 
 def _bank_tokens(text: str) -> tuple[str, ...]:
-    return tuple(
-        sorted(
-            _ubank_token(part)
-            for part in re.sub(r"[^a-z0-9]+", " ", str(text or "").casefold()).split()
-            if part
-        )
-    )
+    raw = re.sub(r"[^a-z0-9]+", " ", str(text or "").casefold()).split()
+    return tuple(sorted(_expand_bank_tokens(raw)))
 
 
 _BANK_SUFFIXES = {"au", "nz", "uk", "us", "sg"}
@@ -1477,23 +1508,18 @@ def _match_bank(label: str, choices: list[str]) -> str:
     ANZ BAILEY JAMES BROWN matches ANZ ABN BAILEY JAMES BROWN.
     ANZ SHANNON MAURICE HUGGARD matches ANZ ABN SHANNON MAURICE HUGGARD.
     UBAU PHUONG LINH BUI matches UBANK PHUONG LINH BUI.
+    VMAU LISA MAREE FSADNI matches VIRGIN MONEY LISA MAREE FSADNI.
     MEGOAU HALLE CHERIE SMITH matches MEGO CHERIE SMITH.
     """
-    text = _normalize_ubank_label(str(label or "").strip())
+    text = _normalize_bank_label(str(label or "").strip())
     if not text:
         return text
     if not choices:
         return text
+    label_words = _expand_bank_tokens(text.split())
     for choice in choices:
         cleaned = choice.strip()
-        choice_words = []
-        for part in cleaned.split():
-            key = re.sub(r"[^a-z0-9]+", "", part.casefold())
-            choice_words.append(_ubank_token(key) if key else part.casefold())
-        label_words = []
-        for part in text.split():
-            key = re.sub(r"[^a-z0-9]+", "", part.casefold())
-            label_words.append(_ubank_token(key) if key else part.casefold())
+        choice_words = _expand_bank_tokens(cleaned.split())
         if choice_words == label_words:
             return cleaned
     gateway = _gateway_dropdown(text, choices)
