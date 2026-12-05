@@ -382,6 +382,12 @@ def _sync_brands_for_day(day, slot: int, group: str = "KABOOM77") -> dict:
     spreadsheet = _open_spreadsheet(sheet_id, group)
     title = str(day.day)
     worksheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == title), None)
+    restored = 0
+    if worksheet is not None and not _sheet_is_locked(worksheet):
+        # Sync must see the live tab. Stale ID cache would treat deleted rows as still written.
+        _invalidate_tab_ids(worksheet)
+        present_before = _cashbook_ids(worksheet)
+        restored = _forget_missing_exports(slot, day, group, present_before, _enabled_types(row))
     removed = (
         _remove_uncompleted(
             worksheet,
@@ -405,6 +411,8 @@ def _sync_brands_for_day(day, slot: int, group: str = "KABOOM77") -> dict:
         row.deposit_end_row or 0,
         row.withdraw_end_row or 0,
     )
+    if worksheet is not None:
+        _invalidate_tab_ids(worksheet)
     written, errors = _write_cashbook(
         spreadsheet,
         pending,
@@ -415,6 +423,7 @@ def _sync_brands_for_day(day, slot: int, group: str = "KABOOM77") -> dict:
         write_withdrawals=False,
         deposit_end=row.deposit_end_row or 0,
         withdraw_end=row.withdraw_end_row or 0,
+        fresh_ids=True,
     )
     if worksheet is not None:
         worksheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == title), None)
@@ -428,6 +437,8 @@ def _sync_brands_for_day(day, slot: int, group: str = "KABOOM77") -> dict:
         f"Completed only: {deposits} deposits and {withdraws} withdrawals in the database. "
         f"{sheet_label(slot)} has {sheet_count} of those ids, each id once."
     )
+    if restored:
+        detail += f" Re-queued {restored} deleted sheet row(s) for writing."
     if removed:
         detail += f" Removed {removed} rows that were not completed."
     if errors:
@@ -484,19 +495,14 @@ def _release_absent_exports() -> int:
                 continue
             if worksheet is None or _sheet_is_locked(worksheet):
                 continue
-            _ids, present = _tab_ids(worksheet)
-            marks = list(
-                SheetExport.objects.filter(
-                    slot=row.slot,
-                    transaction__txn_date=day,
-                    transaction__status="COMPLETED",
-                    transaction__type__in=types,
-                    transaction__brand__group=row.group or "KABOOM77",
-                ).select_related("transaction")
+            _ids, present = _tab_ids(worksheet, fresh=True)
+            released += _forget_missing_exports(
+                row.slot,
+                day,
+                row.group or "KABOOM77",
+                present,
+                types,
             )
-            stale = [mark.pk for mark in marks if mark.transaction.external_id not in present]
-            if stale:
-                released += SheetExport.objects.filter(pk__in=stale).delete()[0]
         if released:
             _wake.set()
     finally:
@@ -597,6 +603,7 @@ def _export_pending(limit: int, only_slot: int | None = None, group: str | None 
                 write_withdrawals=False,
                 deposit_end=row.deposit_end_row or 0,
                 withdraw_end=row.withdraw_end_row or 0,
+                fresh_ids=True,
             )
         except Exception as exc:
             message = _sheet_error(exc)
@@ -632,7 +639,7 @@ def _deposits_missing_on_sheet(row: GoogleSheetSetting, spreadsheet) -> list[Tra
     if worksheet is None or _sheet_is_locked(worksheet):
         return []
     try:
-        present = {str(value).strip() for value in worksheet.col_values(7) if str(value).strip()}
+        _ids, present = _tab_ids(worksheet, fresh=True)
     except Exception as exc:
         log.warning("Could not compare deposits with the sheet: %s", _exc_first_line(exc, 200))
         return []
@@ -776,6 +783,7 @@ def _write_cashbook(
     write_withdrawals: bool = True,
     deposit_end: int = 0,
     withdraw_end: int = 0,
+    fresh_ids: bool = False,
 ) -> tuple[list[Transaction], list[str]]:
     """Finance cashbook: tab name is the transaction date's day number.
 
@@ -802,7 +810,7 @@ def _write_cashbook(
         if _sheet_is_locked(worksheet):
             continue
         try:
-            ids, existing = _tab_ids(worksheet)
+            ids, existing = _tab_ids(worksheet, fresh=fresh_ids)
             now = time.monotonic()
             if now - getattr(worksheet, "_kaboom_maint", 0.0) > 60:
                 _clear_duplicate_ids(worksheet, ids, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_limit)
@@ -977,9 +985,39 @@ def _write_payment_methods(
     return len(ranges)
 
 
-def _tab_ids(worksheet) -> tuple[list[str], set[str]]:
+def _invalidate_tab_ids(worksheet) -> None:
+    """Drop cached STATUS/ID columns so the next read matches the live Google Sheet."""
+    if hasattr(worksheet, "_kaboom_ids"):
+        delattr(worksheet, "_kaboom_ids")
+
+
+def _forget_missing_exports(
+    slot: int,
+    day,
+    group: str,
+    present: set[str],
+    types: list[str] | None = None,
+) -> int:
+    """Clear write marks for IDs that are no longer on the sheet tab."""
+    marks = SheetExport.objects.filter(
+        slot=slot,
+        transaction__txn_date=day,
+        transaction__status="COMPLETED",
+        transaction__brand__group=group,
+    ).select_related("transaction")
+    if types is not None:
+        marks = marks.filter(transaction__type__in=types)
+    stale = [mark.pk for mark in marks if mark.transaction.external_id not in present]
+    if not stale:
+        return 0
+    return SheetExport.objects.filter(pk__in=stale).delete()[0]
+
+
+def _tab_ids(worksheet, fresh: bool = False) -> tuple[list[str], set[str]]:
     """One read of columns F and G, reused for the next few writes on this tab."""
     now = time.monotonic()
+    if fresh:
+        _invalidate_tab_ids(worksheet)
     cached = getattr(worksheet, "_kaboom_ids", None)
     if isinstance(cached, tuple) and len(cached) == 3 and now - cached[1] < 20:
         return cached[0], cached[2]
@@ -997,12 +1035,8 @@ def _tab_ids(worksheet) -> tuple[list[str], set[str]]:
 
 def _cashbook_ids(worksheet) -> set[str]:
     """Transaction ids already on this tab. Bank-summary numbers in column G are not ids."""
-    found: set[str] = set()
-    for row in worksheet.get("F:G"):
-        status = str(row[0]).strip() if row else ""
-        txn_id = str(row[1]).strip() if len(row) > 1 else ""
-        if status in {"Deposit", "Withdraw"} and txn_id:
-            found.add(txn_id)
+    _invalidate_tab_ids(worksheet)
+    _ids, found = _tab_ids(worksheet, fresh=True)
     return found
 
 
