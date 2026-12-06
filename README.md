@@ -7,21 +7,35 @@ Sheetflow 360 is a private operations console for live deposits, withdrawals, cu
 | Layer | Technology |
 | --- | --- |
 | Frontend | React 19 and Vite 6 |
-| Backend | Django 5 and Django REST Framework |
-| Database | PostgreSQL 17, database `finance_sheet` |
+| Backend | Django 6 and Django REST Framework |
+| API docs | OpenAPI 3 via `drf-spectacular`, UI via Scalar |
+| Database | PostgreSQL 19, database `finance_sheet` |
 | Cache | Redis, database `2` |
-| Sheets | Google Sheets API through a service-account JSON key |
+| Sheets | Google Sheets API through a per-group service-account JSON key |
 | Auth | Token authentication for the console users |
 
 The interface is served by Vite. The API is served by Django. PostgreSQL stores brands, transactions, customers, bank ledgers, and sheet settings. Redis holds the live dashboard snapshot so the screen can refresh without rereading the whole day from the database on every tick.
 
 ## How it is built
 
-The React app in `frontend` is the console: sign-in, the transaction dashboard, System Settings, customers, bank transfers, and users. It talks only to the Django API under `/api`.
+The React app in `frontend` is the console: sign-in, the transaction dashboard, System Settings, customers, bank transfers, and users. It talks only to the Django API under `/api`. On phones, the header uses a hamburger menu; desktop keeps the full top bar.
 
-The Django project in `backend` is split into `accounts` and `brands`. `accounts` handles sign-in and console users. `brands` loads each day's transactions, keeps the bank ledger, and writes completed deposits and withdrawals to the Google Sheet slots saved for that group. A background poller starts only when the Django development server is running. Bank names written into a sheet are chosen from that sheet's dropdown by matching the shared name pattern, so a longer transaction name can still select the correct shorter dropdown entry.
+The Django project in `backend` is split into `accounts` and `brands`. `accounts` handles sign-in and console users. `brands` loads each day's transactions, keeps the bank ledger, and writes completed deposits and withdrawals to the Google Sheet slots saved for that group. A background poller and sheet writer start only when the Django development server is running. Bank names written into a sheet are chosen from that sheet's dropdown by matching the shared name pattern, so a longer transaction name can still select the correct shorter dropdown entry.
 
-Each group keeps its own sheet links, row ranges, service-account file name, and brand API keys. Groups can be added, renamed, or removed from the console. Removing a group deletes that group's brands, transactions, customers, and sheet settings in this database. The last remaining group is kept so the console always has one group.
+Each group keeps its own sheet links, row ranges, service-account file name, and brand API keys. Groups can be added, renamed, or removed from the console. Removing a group deletes that group's brands, transactions, customers, and sheet settings in this database. The last remaining group is kept so the console always has one group. Sheet writes run only for groups that have a valid credentials file under `secrets` (for example BETMETH uses `betmeth.json`).
+
+## API documentation (Scalar)
+
+Interactive API docs are served by the backend with Scalar, generated from the live OpenAPI schema.
+
+| Resource | Address |
+| --- | --- |
+| Scalar UI | `http://127.0.0.1:8021/api/docs/` |
+| OpenAPI schema (JSON) | `http://127.0.0.1:8021/api/schema/?format=json` |
+
+Most endpoints need a token from `POST /api/auth/login/`. In Scalar, set the Authorization header to `Token <your-token>`.
+
+With the Vite frontend running, the same paths are also reachable through the proxy, for example `http://127.0.0.1:5177/api/docs/`.
 
 ## Run this system
 
@@ -39,7 +53,7 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe manage.py migrate
 .\.venv\Scripts\python.exe manage.py bootstrap
-.\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8020
+.\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8021
 ```
 
 Frontend, from `frontend`, in a second terminal:
@@ -53,17 +67,18 @@ Open `http://127.0.0.1:5177`. Sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD`
 
 | Service | Address |
 | --- | --- |
-| API | `127.0.0.1:8020` |
 | Frontend | `127.0.0.1:5177` |
+| API | `127.0.0.1:8021` |
+| Scalar API docs | `127.0.0.1:8021/api/docs/` |
 | PostgreSQL | `127.0.0.1:5432`, database `finance_sheet` |
 | Redis | `127.0.0.1:6379`, database `2` |
 
-`migrate` and `bootstrap` have already been applied for `finance_sheet` on this machine. Run them again only after a model change or on a new machine.
+Vite proxies `/api` to `127.0.0.1:8021`. `migrate` and `bootstrap` have already been applied for `finance_sheet` on this machine. Run them again only after a model change or on a new machine.
 
 ## How to use it
 
 1. Sign in on the console.
-2. Choose the group tab. The white header shows that group name.
+2. Choose the group tab (on mobile, open the menu first). The white header shows that group name.
 3. Open **System Settings**.
 4. Enter the service-account JSON file name that exists in the `secrets` folder, then save it.
 5. Share each Google Sheet with that service account as an editor.
