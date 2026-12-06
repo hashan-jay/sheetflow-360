@@ -27,6 +27,7 @@ export default function App() {
   const [loginPassword, setLoginPassword] = useState("");
   const [nextGroupName, setNextGroupName] = useState("");
   const [erasing, setErasing] = useState(false);
+  const [mobileNav, setMobileNav] = useState(false);
 
   useEffect(() => {
     if (!getToken()) {
@@ -64,10 +65,34 @@ export default function App() {
     return () => document.removeEventListener("click", onClick);
   }, [groupMenu]);
 
+  useEffect(() => {
+    if (!mobileNav) return undefined;
+    function onKey(event) {
+      if (event.key === "Escape") setMobileNav(false);
+    }
+    document.addEventListener("keydown", onKey);
+    const unlock = lockPageScroll();
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      unlock?.();
+    };
+  }, [mobileNav]);
+
+  function closeMobileNav() {
+    setMobileNav(false);
+    setGroupMenu("");
+  }
+
+  function goPage(next) {
+    setPage(next);
+    closeMobileNav();
+  }
+
   function chooseGroup(code) {
     setGroup(code);
     localStorage.setItem("kaboom-group", code);
     setPage("dashboard");
+    closeMobileNav();
   }
 
   async function createGroup() {
@@ -192,79 +217,145 @@ export default function App() {
   if (!user) {
     return <Login onSuccess={setUser} />;
   }
-  return (
-    <div className="app">
-      <header className="topbar">
-        <div className="brand-lockup">
-          <button type="button" className="brand-home" onClick={() => setPage("dashboard")}>
-            <h1>Sheetflow 360</h1>
-            <p>Live deposits and withdrawals.</p>
-          </button>
-          <div className="group-switch" role="group" aria-label="Groups">
-            {groups.map((code) => (
-              <span key={code} data-group={code} className={code === group ? "group-chip is-selected" : "group-chip"}>
-                <button type="button" onClick={() => chooseGroup(code)}>{code}</button>
-                <button
-                  type="button"
-                  className="group-more"
-                  aria-label={`Actions for ${code}`}
-                  aria-expanded={groupMenu === code}
-                  onClick={() => setGroupMenu((current) => (current === code ? "" : code))}
-                >
-                  ⋮
-                </button>
-                {groupMenu === code && (
-                  <div className="group-menu" role="menu">
-                    <button type="button" onClick={() => { setGroupTarget(code); setGroupError(""); setGroupAction("delete-ask"); setGroupMenu(""); }}>Delete Group</button>
-                    <button type="button" onClick={() => { setGroupTarget(code); setGroupError(""); setLoginName(""); setLoginPassword(""); setGroupAction("edit-auth"); setGroupMenu(""); }}>Edit Group Name</button>
-                  </div>
-                )}
-              </span>
-            ))}
-            <button type="button" className="group-add" aria-label="Add group" title="Add group" onClick={() => { setGroupError(""); setAddStep("ask"); }}>
-              <svg viewBox="0 0 16 16" aria-hidden="true">
-                <path d="M7 2h2v12H7zM2 7h12v2H2z" fill="currentColor" />
-              </svg>
+  function renderGroupSwitch(menuSuffix = "") {
+    return (
+      <div className="group-switch" role="group" aria-label="Groups">
+        {groups.map((code) => (
+          <span key={`${menuSuffix}${code}`} data-group={code} className={code === group ? "group-chip is-selected" : "group-chip"}>
+            <button type="button" onClick={() => chooseGroup(code)}>{code}</button>
+            <button
+              type="button"
+              className="group-more"
+              aria-label={`Actions for ${code}`}
+              aria-expanded={groupMenu === code}
+              onClick={() => setGroupMenu((current) => (current === code ? "" : code))}
+            >
+              ⋮
             </button>
-          </div>
-        </div>
-        <div className="top-actions">
+            {groupMenu === code && (
+              <div className="group-menu" role="menu">
+                <button type="button" onClick={() => { setGroupTarget(code); setGroupError(""); setGroupAction("delete-ask"); setGroupMenu(""); closeMobileNav(); }}>Delete Group</button>
+                <button type="button" onClick={() => { setGroupTarget(code); setGroupError(""); setLoginName(""); setLoginPassword(""); setGroupAction("edit-auth"); setGroupMenu(""); closeMobileNav(); }}>Edit Group Name</button>
+              </div>
+            )}
+          </span>
+        ))}
+        <button
+          type="button"
+          className="group-add"
+          aria-label="Add group"
+          title="Add group"
+          onClick={() => { setGroupError(""); setAddStep("ask"); closeMobileNav(); }}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M7 2h2v12H7zM2 7h12v2H2z" fill="currentColor" />
+          </svg>
+        </button>
+      </div>
+    );
+  }
+
+  function renderTopActions(showWho = true) {
+    return (
+      <div className="top-actions">
+        <button
+          type="button"
+          className={`ghost${page === "settings" ? " selected" : ""}`}
+          aria-pressed={page === "settings"}
+          onClick={() => goPage(page === "settings" ? "dashboard" : "settings")}
+        >
+          System Settings
+        </button>
+        <button
+          type="button"
+          className={`ghost${page === "customers" ? " selected" : ""}`}
+          aria-pressed={page === "customers"}
+          onClick={() => goPage(page === "customers" ? "dashboard" : "customers")}
+        >
+          Customers
+        </button>
+        <button
+          type="button"
+          className={`ghost${page === "transfers" ? " selected" : ""}`}
+          aria-pressed={page === "transfers"}
+          onClick={() => goPage(page === "transfers" ? "dashboard" : "transfers")}
+        >
+          Bank Transfers
+        </button>
+        {user.is_staff && (
           <button
             type="button"
-            className={`ghost${page === "settings" ? " selected" : ""}`}
-            aria-pressed={page === "settings"}
-            onClick={() => setPage(page === "settings" ? "dashboard" : "settings")}
+            className={`ghost${page === "users" ? " selected" : ""}`}
+            onClick={() => goPage(page === "users" ? "dashboard" : "users")}
           >
-            System Settings
+            {page === "users" ? "Transactions" : "Users"}
           </button>
-          <button
-            type="button"
-            className={`ghost${page === "customers" ? " selected" : ""}`}
-            aria-pressed={page === "customers"}
-            onClick={() => setPage(page === "customers" ? "dashboard" : "customers")}
-          >
-            Customers
-          </button>
-          <button
-            type="button"
-            className={`ghost${page === "transfers" ? " selected" : ""}`}
-            aria-pressed={page === "transfers"}
-            onClick={() => setPage(page === "transfers" ? "dashboard" : "transfers")}
-          >
-            Bank Transfers
-          </button>
-          {user.is_staff && (
-            <button type="button" className={`ghost${page === "users" ? " selected" : ""}`} onClick={() => setPage(page === "users" ? "dashboard" : "users")}>
-              {page === "users" ? "Transactions" : "Users"}
-            </button>
-          )}
+        )}
+        {showWho && (
           <span className="who">
             <span className="who-mark" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span>
             {user.username}
           </span>
-          <button type="button" className="ghost logout" onClick={() => setConfirmLogout(true)}>
-            Log out
+        )}
+        <button
+          type="button"
+          className="ghost logout"
+          onClick={() => { setConfirmLogout(true); closeMobileNav(); }}
+        >
+          Log out
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`app${mobileNav ? " mobile-nav-open" : ""}`}>
+      <header className="topbar">
+        <div className="topbar-bar">
+          <div className="brand-lockup">
+            <button type="button" className="brand-home" onClick={() => { setPage("dashboard"); closeMobileNav(); }}>
+              <h1>Sheetflow 360</h1>
+              <p>Live deposits and withdrawals.</p>
+            </button>
+            <div className="topbar-desktop-nav">{renderGroupSwitch("desk-")}</div>
+          </div>
+          <div className="topbar-desktop-nav">{renderTopActions(true)}</div>
+          <button
+            type="button"
+            className={`nav-burger${mobileNav ? " is-open" : ""}`}
+            aria-label={mobileNav ? "Close menu" : "Open menu"}
+            aria-expanded={mobileNav}
+            aria-controls="mobile-nav-panel"
+            onClick={() => setMobileNav((open) => !open)}
+          >
+            <span />
+            <span />
+            <span />
           </button>
+        </div>
+        <div
+          className={`mobile-nav${mobileNav ? " is-open" : ""}`}
+          aria-hidden={!mobileNav}
+        >
+          <button type="button" className="mobile-nav-scrim" aria-label="Close menu" tabIndex={mobileNav ? 0 : -1} onClick={closeMobileNav} />
+          <aside id="mobile-nav-panel" className="mobile-nav-panel" role="dialog" aria-modal="true" aria-label="Navigation menu">
+            <div className="mobile-nav-head">
+              <div className="who">
+                <span className="who-mark" aria-hidden="true">{user.username.slice(0, 1).toUpperCase()}</span>
+                <div>
+                  <strong>{user.username}</strong>
+                  <span>{group}</span>
+                </div>
+              </div>
+              <button type="button" className="mobile-nav-close" aria-label="Close menu" onClick={closeMobileNav}>
+                ×
+              </button>
+            </div>
+            <p className="mobile-nav-label">Groups</p>
+            {renderGroupSwitch("mobile-")}
+            <p className="mobile-nav-label">Menu</p>
+            {renderTopActions(false)}
+          </aside>
         </div>
       </header>
       {page === "users" && user.is_staff ? (
