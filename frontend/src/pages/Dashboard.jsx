@@ -24,6 +24,32 @@ const COLUMNS = [
   ["detail", "Detail"],
 ];
 
+/** Fixed pixel widths so virtual scroll does not resize columns as rows change. */
+const COLUMN_WIDTHS = {
+  time: 150,
+  id: 110,
+  username: 140,
+  name: 180,
+  mobile: 130,
+  amount: 100,
+  type: 110,
+  bank_name: 150,
+  bank_account_name: 180,
+  payment_method: 150,
+  bank: 120,
+  acc_name: 160,
+  acc_no: 140,
+  bsb: 90,
+  pay_id: 160,
+  brand: 120,
+  created: 150,
+  processed: 150,
+  status: 120,
+  detail: 220,
+};
+
+const TABLE_WIDTH = Object.values(COLUMN_WIDTHS).reduce((sum, width) => sum + width, 0);
+
 const ROW_HEIGHT = 36;
 const EMPTY_BUCKET = { count: 0, amount: "0.00" };
 
@@ -488,11 +514,16 @@ export default function Dashboard({ group = "KABOOM77" }) {
         </div>
 
         <div className="table-wrap txn-window" ref={tableScroll}>
-          <table>
+          <table className="txn-table" style={{ width: TABLE_WIDTH }}>
+            <colgroup>
+              {COLUMNS.map(([key]) => (
+                <col key={key} style={{ width: COLUMN_WIDTHS[key] }} />
+              ))}
+            </colgroup>
             <thead>
               <tr>
                 {COLUMNS.map(([key, label]) => (
-                  <th key={key} className={key === "name" ? "txn-name" : undefined}>{label}</th>
+                  <th key={key} className={`txn-col txn-col-${key}`}>{label}</th>
                 ))}
               </tr>
             </thead>
@@ -649,19 +680,22 @@ const TransactionRow = memo(function TransactionRow({ row, onOpen }) {
     >
       {COLUMNS.map(([key]) => {
         const value = row[key];
-        const className =
-          key === "name"
-            ? "txn-name"
-            : key === "bank_name" && value
-              ? "bank-name"
-              : key === "bank_account_name" && value
-                ? "bank-account"
-                : key === "payment_method" && value
-                  ? "payment-method"
-                  : undefined;
+        const text = value == null ? "" : String(value);
+        const extras =
+          key === "bank_name" && value
+            ? " bank-name"
+            : key === "bank_account_name" && value
+              ? " bank-account"
+              : key === "payment_method" && value
+                ? " payment-method"
+                : "";
         return (
-          <td key={key} className={className} title={key === "name" && value ? String(value) : undefined}>
-            {key === "name" ? <span className="txn-name-clip">{value}</span> : value}
+          <td
+            key={key}
+            className={`txn-col txn-col-${key}${extras}`}
+            title={text || undefined}
+          >
+            <span className="txn-col-clip">{value}</span>
           </td>
         );
       })}

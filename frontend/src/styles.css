@@ -1620,26 +1620,28 @@ th {
   text-transform: uppercase;
 }
 
+.txn-window table.txn-table {
+  table-layout: fixed;
+  min-width: 0;
+}
+
 .txn-window tbody tr.txn-row td {
   height: 36px;
   box-sizing: border-box;
   padding-top: 0;
   padding-bottom: 0;
   line-height: 35px;
+  overflow: hidden;
 }
 
-/* Fixed Name width so virtual scroll does not resize columns as rows change. */
-.txn-window th.txn-name,
-.txn-window td.txn-name {
-  width: 180px;
-  min-width: 180px;
-  max-width: 180px;
+.txn-window th.txn-col,
+.txn-window td.txn-col {
   box-sizing: border-box;
+  overflow: hidden;
 }
 
-.txn-window .txn-name-clip {
+.txn-window .txn-col-clip {
   display: block;
-  max-width: 156px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
