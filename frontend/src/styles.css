@@ -2920,7 +2920,7 @@ body.modal-open {
 .settings-empty { color: #64748b; font-weight: 650; }
 .settings-form { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; margin-top: 8px; }
 .settings-form .primary { justify-self: start; margin-top: 18px; }
-@media (max-width: 980px) {
+@media (max-width: 1023px) {
   .pipeline { grid-template-columns: 1fr; }
   .pipeline-bar { align-items: flex-start; flex-direction: column; }
   .settings-groups, .settings-form, .settings-split { grid-template-columns: 1fr; }
@@ -3264,7 +3264,7 @@ body.modal-open {
 
 .bank-day-table { max-height: 340px; }
 
-@media (max-width: 1100px) {
+@media (max-width: 1023px) {
   .widgets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
@@ -4346,5 +4346,143 @@ button.stats-net.selected {
   .login-submit::after,
   .customer-load-ring span {
     animation: none;
+  }
+}
+
+/*
+ * Desktop default at browser 100% zoom.
+ * Earlier target screenshots were denser than native px sizing; scale the shell so
+ * laptop/desktop browsers match that composition without changing mobile.
+ */
+@media (min-width: 1024px) {
+  html {
+    width: 100%;
+    zoom: 0.75;
+  }
+
+  body,
+  #root,
+  .app {
+    width: 100%;
+    max-width: 100%;
+  }
+
+  .app {
+    overflow-x: clip;
+  }
+
+  .topbar {
+    width: 100%;
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 12px;
+  }
+
+  .brand-lockup {
+    gap: 10px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .brand-home h1 { font-size: 18px; }
+  .brand-home p { font-size: 11px; margin-top: 1px; }
+
+  .top-actions {
+    flex: 0 1 auto;
+    flex-wrap: nowrap;
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .top-actions .ghost,
+  .top-actions .who,
+  .top-actions .logout {
+    padding: 6px 10px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
+
+  .command,
+  .pipeline,
+  .ledger,
+  .workspace,
+  .analytics,
+  .users-page,
+  .settings-page,
+  .transfers-panel {
+    width: auto;
+    max-width: none;
+    box-sizing: border-box;
+  }
+
+  .pipeline {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .pipeline-bar {
+    flex-direction: row;
+    align-items: center;
+  }
+
+  .widgets {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .stats-head {
+    flex-direction: row;
+    align-items: flex-end;
+  }
+
+  .ledger-intro {
+    flex-direction: row;
+    align-items: flex-end;
+  }
+
+  .txn-window,
+  .ledger-wrap,
+  .customer-table,
+  .transfers-table {
+    max-width: 100%;
+  }
+
+  .txn-window {
+    max-height: min(360px, calc(100vh - 280px));
+  }
+
+  .command .status-log-lines {
+    height: 88px;
+    max-height: 88px;
+  }
+
+  .pipeline-card ul,
+  .pipeline-card.is-pending ul {
+    max-height: 220px;
+  }
+
+  .pipeline-sheet select {
+    min-width: 220px;
+  }
+}
+
+/* Browsers without CSS zoom (fallback): scale the app root instead. */
+@supports not (zoom: 1) {
+  @media (min-width: 1024px) {
+    html {
+      zoom: unset;
+    }
+
+    #root {
+      transform: scale(0.75);
+      transform-origin: top left;
+      width: calc(100% / 0.75);
+      min-height: calc(100vh / 0.75);
+    }
   }
 }
