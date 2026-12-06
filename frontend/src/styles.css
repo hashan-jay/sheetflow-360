@@ -1628,6 +1628,23 @@ th {
   line-height: 35px;
 }
 
+/* Fixed Name width so virtual scroll does not resize columns as rows change. */
+.txn-window th.txn-name,
+.txn-window td.txn-name {
+  width: 180px;
+  min-width: 180px;
+  max-width: 180px;
+  box-sizing: border-box;
+}
+
+.txn-window .txn-name-clip {
+  display: block;
+  max-width: 156px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .txn-window .txn-spacer td {
   padding: 0;
   border: 0;

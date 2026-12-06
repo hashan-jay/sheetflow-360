@@ -492,7 +492,7 @@ export default function Dashboard({ group = "KABOOM77" }) {
             <thead>
               <tr>
                 {COLUMNS.map(([key, label]) => (
-                  <th key={key}>{label}</th>
+                  <th key={key} className={key === "name" ? "txn-name" : undefined}>{label}</th>
                 ))}
               </tr>
             </thead>
@@ -647,22 +647,24 @@ const TransactionRow = memo(function TransactionRow({ row, onOpen }) {
         if (event.key === "Enter") onOpen(row);
       }}
     >
-      {COLUMNS.map(([key]) => (
-        <td
-          key={key}
-          className={
-            key === "bank_name" && row[key]
+      {COLUMNS.map(([key]) => {
+        const value = row[key];
+        const className =
+          key === "name"
+            ? "txn-name"
+            : key === "bank_name" && value
               ? "bank-name"
-              : key === "bank_account_name" && row[key]
+              : key === "bank_account_name" && value
                 ? "bank-account"
-                : key === "payment_method" && row[key]
+                : key === "payment_method" && value
                   ? "payment-method"
-                  : undefined
-          }
-        >
-          {row[key]}
-        </td>
-      ))}
+                  : undefined;
+        return (
+          <td key={key} className={className} title={key === "name" && value ? String(value) : undefined}>
+            {key === "name" ? <span className="txn-name-clip">{value}</span> : value}
+          </td>
+        );
+      })}
     </tr>
   );
 });
