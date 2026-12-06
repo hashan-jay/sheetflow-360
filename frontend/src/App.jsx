@@ -387,7 +387,15 @@ function CredentialDialog({ title, username, password, error, busy, confirmLabel
   useEffect(() => lockPageScroll(), []);
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
-      <div className="modal logout-dialog" role="dialog" aria-modal="true">
+      <form
+        className="modal logout-dialog"
+        role="dialog"
+        aria-modal="true"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy) onConfirm();
+        }}
+      >
         <h2>{title}</h2>
         <label className="group-name-field">
           Username
@@ -400,9 +408,9 @@ function CredentialDialog({ title, username, password, error, busy, confirmLabel
         {error && <p className="sheet-url-note is-error">{error}</p>}
         <div className="logout-actions">
           <button type="button" className="modal-close" onClick={onCancel} disabled={busy}>{cancelLabel}</button>
-          <button type="button" className="logout-yes" onClick={onConfirm} disabled={busy}>{confirmLabel}</button>
+          <button type="submit" className="logout-yes" disabled={busy}>{confirmLabel}</button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }

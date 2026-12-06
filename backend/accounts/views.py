@@ -1,6 +1,7 @@
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
-from rest_framework import status
+from drf_spectacular.utils import OpenApiExample, OpenApiTypes, extend_schema, inline_serializer
+from rest_framework import serializers, status
 from rest_framework.authtoken.models import Token
 from rest_framework.permissions import AllowAny, IsAdminUser
 from rest_framework.response import Response
@@ -16,10 +17,53 @@ def user_payload(user: User) -> dict:
     }
 
 
+def _credentials_serializer(name: str):
+    return inline_serializer(
+        name=name,
+        fields={
+            "username": serializers.CharField(),
+            "password": serializers.CharField(),
+        },
+    )
+
+
+def _user_serializer(name: str):
+    return inline_serializer(
+        name=name,
+        fields={
+            "id": serializers.IntegerField(),
+            "username": serializers.CharField(),
+            "is_staff": serializers.BooleanField(),
+            "is_active": serializers.BooleanField(),
+        },
+    )
+
+
 class LoginView(APIView):
     permission_classes = [AllowAny]
     authentication_classes = []
 
+    @extend_schema(
+        tags=["auth"],
+        request=_credentials_serializer("AuthLoginCredentials"),
+        responses={
+            200: inline_serializer(
+                name="AuthLoginResponse",
+                fields={
+                    "token": serializers.CharField(),
+                    "user": _user_serializer("AuthLoginUser"),
+                },
+            ),
+            401: inline_serializer(name="AuthError", fields={"detail": serializers.CharField()}),
+        },
+        examples=[
+            OpenApiExample(
+                "Login",
+                value={"username": "admin", "password": "your-password"},
+                request_only=True,
+            ),
+        ],
+    )
     def post(self, request):
         username = str(request.data.get("username") or "").strip()
         password = str(request.data.get("password") or "")
@@ -33,6 +77,11 @@ class LoginView(APIView):
 class VerifyPasswordView(APIView):
     """Confirm the signed-in admin password. A wrong password does not end the session."""
 
+    @extend_schema(
+        tags=["auth"],
+        request=_credentials_serializer("AuthVerifyCredentials"),
+        responses={200: inline_serializer(name="AuthOk", fields={"ok": serializers.BooleanField()})},
+    )
     def post(self, request):
         username = str(request.data.get("username") or "").strip()
         password = str(request.data.get("password") or "")
@@ -42,12 +91,18 @@ class VerifyPasswordView(APIView):
 
 
 class LogoutView(APIView):
+    @extend_schema(
+        tags=["auth"],
+        request=None,
+        responses={200: inline_serializer(name="LogoutOk", fields={"ok": serializers.BooleanField()})},
+    )
     def post(self, request):
         Token.objects.filter(user=request.user).delete()
         return Response({"ok": True})
 
 
 class MeView(APIView):
+    @extend_schema(tags=["auth"], responses={200: _user_serializer("AuthMeUser")})
     def get(self, request):
         return Response(user_payload(request.user))
 
@@ -55,10 +110,23 @@ class MeView(APIView):
 class UserListCreateView(APIView):
     permission_classes = [IsAdminUser]
 
+    @extend_schema(tags=["auth"], responses={200: OpenApiTypes.OBJECT})
     def get(self, request):
         users = User.objects.order_by("username")
         return Response([user_payload(user) for user in users])
 
+    @extend_schema(
+        tags=["auth"],
+        request=inline_serializer(
+            name="AuthUserCreate",
+            fields={
+                "username": serializers.CharField(),
+                "password": serializers.CharField(),
+                "is_staff": serializers.BooleanField(required=False),
+            },
+        ),
+        responses={201: _user_serializer("AuthCreatedUser")},
+    )
     def post(self, request):
         username = str(request.data.get("username") or "").strip()
         password = str(request.data.get("password") or "")
@@ -79,6 +147,18 @@ class UserListCreateView(APIView):
 class UserDetailView(APIView):
     permission_classes = [IsAdminUser]
 
+    @extend_schema(
+        tags=["auth"],
+        request=inline_serializer(
+            name="AuthUserUpdate",
+            fields={
+                "is_active": serializers.BooleanField(required=False),
+                "is_staff": serializers.BooleanField(required=False),
+                "password": serializers.CharField(required=False),
+            },
+        ),
+        responses={200: _user_serializer("AuthUpdatedUser")},
+    )
     def patch(self, request, user_id: int):
         try:
             user = User.objects.get(pk=user_id)

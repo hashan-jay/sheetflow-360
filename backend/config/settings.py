@@ -19,6 +19,7 @@ INSTALLED_APPS = [
     "django.contrib.staticfiles",
     "rest_framework",
     "rest_framework.authtoken",
+    "drf_spectacular",
     "corsheaders",
     "accounts",
     "brands",
@@ -84,6 +85,30 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",
+    ],
+    "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
+}
+
+SPECTACULAR_SETTINGS = {
+    "TITLE": "Sheetflow 360 API",
+    "DESCRIPTION": (
+        "REST API for Sheetflow 360 — brands, dashboard, Google Sheets sync, "
+        "bank ledger, withdrawals, and auth.\n\n"
+        "Authenticate with a token from `POST /api/auth/login/`. "
+        "Send it as `Authorization: Token <your-token>`."
+    ),
+    "VERSION": "1.0.0",
+    "SERVE_INCLUDE_SCHEMA": False,
+    "COMPONENT_SPLIT_REQUEST": True,
+    "SCHEMA_PATH_PREFIX": r"/api",
+    "TAGS": [
+        {"name": "auth", "description": "Login, logout, and user management"},
+        {"name": "brands", "description": "Brand list and sync"},
+        {"name": "dashboard", "description": "Dashboard and status"},
+        {"name": "sheets", "description": "Google Sheet configuration and writing"},
+        {"name": "banks", "description": "Bank accounts, ledger, and transfers"},
+        {"name": "withdrawals", "description": "Withdrawal approval and sent rows"},
+        {"name": "system", "description": "Groups and system settings"},
     ],
 }
 
