@@ -4795,12 +4795,18 @@ button.stats-net.selected {
   .control-status {
     margin: 0;
     width: 100%;
+    flex: 0 0 auto;
     align-items: flex-start;
     text-align: left;
   }
 
+  .page-controls {
+    flex: 0 0 auto;
+  }
+
   .command .status-log {
-    margin: 4px 10px 10px;
+    margin: 8px 10px 10px;
+    flex: 0 0 auto;
   }
 
   .command .status-log-lines {
