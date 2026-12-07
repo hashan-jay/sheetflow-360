@@ -883,6 +883,8 @@ def _write_cashbook(
                 _snap_bank_spacing(worksheet, deposit_choices, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_limit)
                 worksheet._kaboom_maint = now
             else:
+                if _id_column_has_duplicates(ids):
+                    _clear_duplicate_ids(worksheet, ids, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_limit)
                 deposit_choices = _bank_dropdown(worksheet, deposit_start)
                 withdraw_choices = _bank_dropdown(worksheet, withdraw_start) or deposit_choices
             _copy_owner_validation(worksheet)
@@ -894,6 +896,7 @@ def _write_cashbook(
                     continue
                 seen.add(item.external_id)
                 unique_items.append(item)
+            # IDs already on the tab (any Status) are never written again.
             already = [item for item in unique_items if item.external_id in existing]
             fresh = [item for item in unique_items if item.external_id not in existing]
             _remember(already, slot)
@@ -1076,6 +1079,33 @@ def _forget_missing_exports(
     return SheetExport.objects.filter(pk__in=stale).delete()[0]
 
 
+def _sheet_txn_id(txn_id: str, status: str = "") -> bool:
+    """True when column G is a cashbook transaction id.
+
+    Status may be edited on the sheet (for example Deposit More M). The id is still
+    unique, so any digit id counts even when Status is no longer Deposit/Withdraw.
+    """
+    key = str(txn_id or "").strip()
+    if not key:
+        return False
+    label = str(status or "").strip()
+    if label in {"Deposit", "Withdraw"}:
+        return True
+    return key.isdigit()
+
+
+def _id_column_has_duplicates(id_column: list[str]) -> bool:
+    seen: set[str] = set()
+    for value in id_column:
+        txn_id = str(value).strip()
+        if not txn_id or not txn_id.isdigit():
+            continue
+        if txn_id in seen:
+            return True
+        seen.add(txn_id)
+    return False
+
+
 def _tab_ids(worksheet, fresh: bool = False) -> tuple[list[str], set[str]]:
     """One read of columns F and G, reused for the next few writes on this tab."""
     now = time.monotonic()
@@ -1090,7 +1120,7 @@ def _tab_ids(worksheet, fresh: bool = False) -> tuple[list[str], set[str]]:
         status = str(row[0]).strip() if row else ""
         txn_id = str(row[1]).strip() if len(row) > 1 else ""
         ids.append(txn_id)
-        if status in {"Deposit", "Withdraw"} and txn_id:
+        if _sheet_txn_id(txn_id, status):
             existing.add(txn_id)
     worksheet._kaboom_ids = (ids, now, existing)
     return ids, existing
@@ -1112,7 +1142,11 @@ def _clear_duplicate_ids(
     deposit_end: int = 0,
     withdraw_end: int = 0,
 ) -> None:
-    """Blank a later cashbook row when its transaction id is already on an earlier row."""
+    """Blank later cashbook rows when their transaction id is already on an earlier row.
+
+    The first row wins, including user edits to Bank/Status/Amount. Later repeats
+    from a re-write are cleared so each transaction id stays unique on the tab.
+    """
     seen: dict[str, int] = {}
     ranges = []
     for index, value in enumerate(id_column, start=1):
