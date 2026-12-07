@@ -437,14 +437,22 @@ function KeyDialog({ title, busy, onCancel, onSave, saveLabel = "Save", classNam
   useEffect(() => lockPageScroll(), []);
   return (
     <div className="modal-backdrop" onMouseDown={(event) => { if (event.target === event.currentTarget && !busy) onCancel(); }}>
-      <div className={`modal settings-dialog ${className}`.trim()} role="dialog" aria-modal="true">
+      <form
+        className={`modal settings-dialog ${className}`.trim()}
+        role="dialog"
+        aria-modal="true"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy) onSave();
+        }}
+      >
         <h2>{title}</h2>
         <div className="settings-form">{children}</div>
         <div className="logout-actions">
           <button type="button" className="modal-close" onClick={onCancel} disabled={busy}>Cancel</button>
-          <button type="button" className="primary" onClick={onSave} disabled={busy}>{busy ? "Checking…" : saveLabel}</button>
+          <button type="submit" className="primary" disabled={busy}>{busy ? "Checking…" : saveLabel}</button>
         </div>
-      </div>
+      </form>
     </div>
   );
 }
