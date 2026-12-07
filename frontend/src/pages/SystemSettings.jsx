@@ -354,15 +354,21 @@ function GroupCard({ group, email, draft, busy, onEmail, onDraft, onSave, onSave
         <h3>Critical Settings</h3>
         <span>{group.live ? "Live group" : "Saved only, not writing yet"}</span>
       </header>
-      <div className="settings-file">
+      <form
+        className="settings-file"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (!busy && typed) onSaveFile(group.code);
+        }}
+      >
         <label>
           JSON file name
           <input value={email} onChange={(event) => onEmail(event.target.value)} placeholder="betmeth.json" />
         </label>
-        <button type="button" className="primary settings-file-save" disabled={busy || !typed} onClick={() => onSaveFile(group.code)}>
+        <button type="submit" className="primary settings-file-save" disabled={busy || !typed}>
           {busy ? "Saving…" : "Save"}
         </button>
-      </div>
+      </form>
       {(showStatus && (group.file_status === "found" || group.file_status === "missing")) && (
         <div className="settings-file-meta">
           {group.file_status === "found" && <p className="settings-file-found">FILE FOUND</p>}
