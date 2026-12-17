@@ -20,7 +20,13 @@ The interface is served by Vite. The API is served by Django. PostgreSQL stores 
 
 The React app in `frontend` is the console: sign-in, the transaction dashboard, System Settings, customers, bank transfers, and users. It talks only to the Django API under `/api`. On phones, the header uses a hamburger menu; desktop keeps the full top bar.
 
-The Django project in `backend` is split into `accounts` and `brands`. `accounts` handles sign-in and console users. `brands` loads each day's transactions, keeps the bank ledger, and writes completed deposits and withdrawals to the Google Sheet slots saved for that group. A background poller and sheet writer start only when the Django development server is running. Bank names written into a sheet are chosen from that sheet's dropdown by matching the shared name pattern, so a longer transaction name can still select the correct shorter dropdown entry.
+The Django project in `backend` is split into `accounts` and `brands`. `accounts` handles sign-in and console users. `brands` loads each day's transactions, keeps the bank ledger, and writes to the Google Sheet slots saved for that group. A background poller and sheet writer start only when the Django development server is running.
+
+Completed deposits are written when they are stored. Withdrawals stay in **Processing to the sheet** until an operator sends or splits them. The Bank cell is the bank name and the account name together, or the payment method for AtasPay and AmoPay. Matching ignores filler words such as ABN, then writes the dropdown entry itself, including any spaces the sheet uses, so that entry is the one selected. A transaction stored as bank ANZ and account SARAH ANN PARIN is written as the dropdown entry ANZ ABN SARAH ANN PARIN.
+
+The writing progress on the dashboard keeps a short-lived copy of the transaction ids already on the sheet and adds an id as soon as its row is placed. That refresh does not read the whole sheet on every tick, so it does not hold up the next deposit. Repairs to bank text on rows already written run after the new row is on the sheet.
+
+Below Statistics, the dashboard shows the group's **UNCLAIM** tab. The table lists sheet, name, date, time, bank, customer, amount, status, new status, id, player, company, and staff. It is display only and does not change the sheet.
 
 Each group keeps its own sheet links, row ranges, service-account file name, and brand API keys. Groups can be added, renamed, or removed from the console. Removing a group deletes that group's brands, transactions, customers, and sheet settings in this database. The last remaining group is kept so the console always has one group. Sheet writes run only for groups that have a valid credentials file under `secrets` (for example BETMETH uses `betmeth.json`).
 
@@ -85,6 +91,8 @@ Vite proxies `/api` to `127.0.0.1:8021`. `migrate` and `bootstrap` have already 
 6. Paste the sheet link, set the deposit and withdrawal row ranges, and save both.
 7. Leave **Auto Sync** on to write new completed rows, or use **Sync with Google Sheet** for the selected sync date.
 8. Return to the dashboard, pick the date and brand, and review deposits, withdrawals, and the status log.
+9. Use **Sheet writing** to see rows received from the API, rows still being written, and rows already on the sheet.
+10. Review **Statistics** under the transaction list. **UNCLAIM**, directly beneath Statistics, shows that group's UNCLAIM tab.
 
 The status log keeps three lines visible. Scroll inside the box to read older lines. Each line has the Sydney date and time.
 
