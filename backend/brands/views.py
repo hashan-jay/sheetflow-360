@@ -25,6 +25,7 @@ from brands.sheets import (
     sheet_presence,
     sent_withdraw_rows,
     unclaim_board,
+    _is_claimed_deposit,
     withdraw_sheet_form,
     _when,
 )
@@ -209,10 +210,13 @@ class SheetPipelineView(APIView):
                 targets = _write_targets(item, sheets)
             if presence["ok"]:
                 found = item.external_id in (presence["withdraws"] if item.type == "WITHDRAW" else presence["deposits"])
-                card = _pipeline_card(item, sheets if found else [])
-                card["unwritten"] = not found
+                claimed_done = _is_claimed_deposit(item) and any(
+                    mark.slot in {row.slot for row in targets} for mark in item.sheet_exports.all()
+                )
+                card = _pipeline_card(item, sheets if found or claimed_done else [])
+                card["unwritten"] = not found and not claimed_done
                 card["approvable"] = item.type == "WITHDRAW" and item.status == "COMPLETED" and not found
-                if found:
+                if found or claimed_done:
                     written.append(card)
                 elif targets:
                     pending.append(card)

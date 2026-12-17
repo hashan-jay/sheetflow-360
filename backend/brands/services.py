@@ -314,6 +314,8 @@ def _store_rows(brand: Brand, day: date, raw_rows: list[dict], catalog: dict[str
         tags = _TAG_RE.findall(str(user.get("name") or ""))
         extra = ", ".join(tags)
         detail = " · ".join(part for part in (extra, _detail(raw)) if part)
+        if _claimed_deposit_remark(raw) and "claimed deposit" not in detail.casefold():
+            detail = " · ".join(part for part in (detail, "CLAIMED DEPOSIT") if part)
         created = _parse_dt(raw.get("createdDateTime"))
         processed = _parse_dt(raw.get("processedDateTime"))
         method = _method(raw)[:128]
@@ -686,6 +688,20 @@ def _method(raw: dict) -> str:
     if isinstance(details, dict):
         return str(details.get("method") or "")
     return ""
+
+
+def _claimed_deposit_remark(raw: dict) -> bool:
+    """True when the brand payment remark marks this deposit as a claimed unclaim."""
+    details = raw.get("details")
+    if isinstance(details, str):
+        try:
+            details = json.loads(details)
+        except json.JSONDecodeError:
+            return False
+    if not isinstance(details, dict):
+        return False
+    text = " ".join(str(details.get("remarks") or "").casefold().split())
+    return "claimed deposit" in text
 
 
 def _detail(raw: dict) -> str:
