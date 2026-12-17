@@ -1396,14 +1396,23 @@ def _read_dropdown(worksheet, column: str, start_row: int = 105, end_row: int = 
     if not rule:
         return []
     condition = rule.get("condition") or {}
-    raw_values = [str(item.get("userEnteredValue") or "").strip() for item in condition.get("values") or []]
-    raw_values = [item for item in raw_values if item]
+    raw_values = _validation_values(condition)
     kind = condition.get("type")
     if kind == "ONE_OF_LIST":
         return raw_values
     if kind == "ONE_OF_RANGE" and raw_values:
         return _dropdown_range_values(worksheet.spreadsheet, raw_values[0])
     return []
+
+
+def _validation_values(condition: dict) -> list[str]:
+    """Dropdown entries as Sheets stores them. Outer spaces stay, blank entries do not."""
+    found: list[str] = []
+    for item in condition.get("values") or []:
+        text = str(item.get("userEnteredValue") or "")
+        if text.strip():
+            found.append(text)
+    return found
 
 
 def _dropdown_range_values(spreadsheet, raw: str) -> list[str]:
@@ -1419,9 +1428,11 @@ def _dropdown_range_values(spreadsheet, raw: str) -> list[str]:
     seen: set[str] = set()
     for row in result.get("values") or []:
         for cell in row:
-            text = str(cell).strip()
+            text = str(cell)
+            # A leading or trailing space is part of the dropdown entry.
+            # ' ANZ ABN SARAH ANN PARIN' is not the same cell as 'ANZ ABN SARAH ANN PARIN'.
             key = text.casefold()
-            if text and key not in seen:
+            if text.strip() and key not in seen:
                 seen.add(key)
                 found.append(text)
     return found
@@ -1602,6 +1613,9 @@ def _gateway_dropdown(label: str, choices: list[str]) -> str:
 def _match_bank(label: str, choices: list[str]) -> str:
     """Return the dropdown entry for this bank. The cell is then that list value, not a free-typed name.
 
+    Bank name and account name are matched together. ANZ plus SARAH ANN PARIN matches
+    ANZ ABN SARAH ANN PARIN. A filler word such as ABN does not make it a different bank.
+    The returned text is the dropdown cell exactly, including a leading or trailing space.
     ANZ JOSEPH PERERA matches Joseph Perera anz. INGAU SZE LIN LAU matches ING SZE LIN LAU.
     ANZ BAILEY JAMES BROWN matches ANZ ABN BAILEY JAMES BROWN.
     ANZ SHANNON MAURICE HUGGARD matches ANZ ABN SHANNON MAURICE HUGGARD.
@@ -1616,20 +1630,31 @@ def _match_bank(label: str, choices: list[str]) -> str:
         return text
     label_words = _expand_bank_tokens(text.split())
     for choice in choices:
-        cleaned = choice.strip()
-        choice_words = _expand_bank_tokens(cleaned.split())
+        if not str(choice).strip():
+            continue
+        choice_words = _expand_bank_tokens(str(choice).split())
         if choice_words == label_words:
-            return cleaned
+            return choice
     gateway = _gateway_dropdown(text, choices)
     if gateway:
         return gateway
+    # Bank name + account name. Extra filler words such as ABN stay in the dropdown text.
+    wanted = tuple(token for token in _bank_tokens(text) if token not in _BANK_FILLERS)
+    if len(wanted) >= 2:
+        same = [
+            choice
+            for choice in choices
+            if str(choice).strip()
+            and tuple(token for token in _bank_tokens(choice) if token not in _BANK_FILLERS) == wanted
+        ]
+        if len(same) == 1:
+            return same[0]
     best_choice = ""
     best_rank = None
     for choice in choices:
-        choice = choice.strip()
-        if not choice:
+        if not str(choice).strip():
             continue
-        if choice == text or choice == text.strip():
+        if choice == text or str(choice).strip() == text:
             return choice
         score = 0 if _bank_key(choice) == _bank_key(text) else _dropdown_score(text, choice)
         if score is None:
@@ -1638,23 +1663,42 @@ def _match_bank(label: str, choices: list[str]) -> str:
         if best_rank is None or rank < best_rank:
             best_rank = rank
             best_choice = choice
-    return best_choice.strip() or text
+    return best_choice or text
+
+
+def _spacing_key(text: str) -> str:
+    """Ignore only spacing. ABN and the account name still count as different words."""
+    return " ".join(str(text or "").replace("\xa0", " ").replace("\u200b", "").split()).casefold()
+
+
+def _exact_choices(choices: list[str]) -> dict[str, str]:
+    """Map a spacing-insensitive bank to the dropdown's own text."""
+    exact: dict[str, str] = {}
+    for choice in choices:
+        if not choice or not str(choice).strip():
+            continue
+        exact.setdefault(_spacing_key(choice), choice)
+    return exact
 
 
 def _snap_bank_spacing(worksheet, choices: list[str], withdraw_start: int, write_deposits: bool, write_withdrawals: bool, deposit_end: int, withdraw_end: int) -> None:
-    """A leading space is not the dropdown entry, so Sheets refuses to select it."""
-    exact = {choice.strip(): choice.strip() for choice in choices if choice and choice.strip()}
+    """Write the dropdown entry itself when a Bank cell differs only by spaces.
+
+    The Category list stores ANZ ABN SARAH ANN PARIN with a leading space. The chip
+    is selected only when the cell has that same space.
+    """
+    exact = _exact_choices(choices)
     if not exact:
         return
     ranges = []
     for index, value in enumerate(worksheet.col_values(3), start=1):
         text = str(value)
-        cleaned = text.strip()
-        if not cleaned or text == cleaned or cleaned not in exact:
+        target = exact.get(_spacing_key(text))
+        if not text.strip() or not target or text == target:
             continue
         if _row_is_held(index, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_end):
             continue
-        ranges.append({"range": f"C{index}", "values": [[exact[cleaned]]]})
+        ranges.append({"range": f"C{index}", "values": [[target]]})
     for offset in range(0, len(ranges), 200):
         chunk = ranges[offset : offset + 200]
         if not chunk:
@@ -1677,7 +1721,8 @@ def _align_existing_banks(worksheet, items: list[Transaction], choices: list[str
     """
     if not items or not choices:
         return
-    allowed = {choice.strip() for choice in choices if choice and choice.strip()}
+    exact = {choice for choice in choices if choice and str(choice).strip()}
+    spaced = _exact_choices(choices)
     banks = worksheet.col_values(3)
     names = worksheet.col_values(4)
     ids = worksheet.col_values(7)
@@ -1695,10 +1740,12 @@ def _align_existing_banks(worksheet, items: list[Transaction], choices: list[str
         row_number = positions.get(f"{item.external_id}\n{name.casefold()}") or positions.get(item.external_id)
         if row_number is None:
             continue
-        current = banks[row_number - 1].strip() if row_number - 1 < len(banks) else ""
-        if current and current in allowed:
+        current = banks[row_number - 1] if row_number - 1 < len(banks) else ""
+        if current in exact:
             continue
-        matched = _match_bank(_sheet_bank(item), choices)
+        # Same dropdown bank with different spaces stays that bank. The exact list text is written.
+        same = spaced.get(_spacing_key(current)) if str(current).strip() else ""
+        matched = same or _match_bank(_sheet_bank(item), choices)
         if not matched or matched == current:
             continue
         ranges.append({"range": f"C{row_number}", "values": [[matched]]})
@@ -2124,8 +2171,7 @@ def _column_dropdowns(worksheet, columns: tuple[str, ...], rows: tuple[int, ...]
         if not rule:
             continue
         condition = rule.get("condition") or {}
-        raw_values = [str(item.get("userEnteredValue") or "").strip() for item in condition.get("values") or []]
-        raw_values = [item for item in raw_values if item]
+        raw_values = _validation_values(condition)
         kind = condition.get("type")
         choices: list[str] = []
         if kind == "ONE_OF_LIST":
