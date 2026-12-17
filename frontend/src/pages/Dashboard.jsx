@@ -649,10 +649,94 @@ export default function Dashboard({ group = "KABOOM77" }) {
             </div>
           )}
         </div>
+        <UnclaimSheet group={group} />
       </section>
     </div>
     {opened && <TransactionDialog request={opened} onClose={() => setOpened(null)} />}
     </>
+  );
+}
+
+const UNCLAIM_POLL_MS = 20000;
+
+function unclaimCellClass(header, value) {
+  const name = String(header || "").trim().toLowerCase();
+  const text = String(value || "").trim().toLowerCase();
+  if (!text) return "";
+  if (name === "amount") return "is-amount";
+  if (name !== "status" && name !== "new status") return "";
+  if (text.includes("unclaim")) return "is-open";
+  if (text.includes("pending")) return "is-pending";
+  if (text.includes("claim") || text === "complete" || text === "completed") return "is-claimed";
+  return "";
+}
+
+function UnclaimSheet({ group }) {
+  const [board, setBoard] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancel = false;
+    let timer = 0;
+
+    async function load() {
+      try {
+        const body = await api(`/api/unclaim-sheet/?group=${encodeURIComponent(group)}`);
+        if (cancel) return;
+        setBoard(body);
+        setError("");
+      } catch (err) {
+        if (!cancel) setError(err.message);
+      }
+    }
+
+    load();
+    timer = window.setInterval(load, UNCLAIM_POLL_MS);
+    return () => {
+      cancel = true;
+      window.clearInterval(timer);
+    };
+  }, [group]);
+
+  const columns = board?.columns || [];
+  const rows = board?.rows || [];
+  const title = board?.sheet_name || "Google Sheet";
+  const note = error || board?.detail || (columns.length ? `${rows.length.toLocaleString()} rows` : "Loading the UNCLAIM tab…");
+
+  return (
+    <section className="unclaim" aria-label="UNCLAIM sheet">
+      <div className="unclaim-head">
+        <div>
+          <h3>UNCLAIM</h3>
+          <p>{title}{note ? ` · ${note}` : ""}</p>
+        </div>
+      </div>
+      <div className="unclaim-window">
+        <table className="unclaim-table">
+          <thead>
+            <tr>
+              {(columns.length ? columns : ["sheet", "name", "DATE", "TIME", "BANK", "CUSTOMER", "AMOUNT", "STATUS", "New STATUS", "ID", "Date", "PLAYER", "COMPANY", "STAFF"]).map((column, index) => (
+                <th key={`${column}-${index}`}>{column}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td className="empty" colSpan={Math.max(columns.length, 14)}>{error || board?.detail || "Loading the UNCLAIM tab…"}</td>
+              </tr>
+            )}
+            {rows.map((row, index) => (
+              <tr key={`${row[8] || "row"}-${index}`}>
+                {columns.map((column, cell) => (
+                  <td key={`${column}-${cell}`} className={unclaimCellClass(column, row[cell])}>{row[cell] || ""}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
   );
 }
 

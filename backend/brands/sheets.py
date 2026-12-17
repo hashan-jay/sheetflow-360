@@ -2403,3 +2403,118 @@ def _write_parts(worksheet, slots: list[int], item: Transaction, parts: list[dic
 def clear_exports_for_tests() -> None:
     with db_transaction.atomic():
         SheetExport.objects.all().delete()
+
+
+_unclaim_cache: dict[tuple, tuple[float, dict]] = {}
+_UNCLAIM_REFRESH_SECONDS = 30
+
+
+def unclaim_board(group: str = "KABOOM77", slot=None) -> dict:
+    """Read the UNCLAIM tab for the screen. This does not write or pause the sheet writer."""
+    group_name = (group or "KABOOM77").strip() or "KABOOM77"
+    slot_number = _slot_number(slot) if str(slot or "").isdigit() else None
+    key = (group_name, slot_number or 0)
+    now = time.monotonic()
+    cached = _unclaim_cache.get(key)
+    if cached and now - cached[0] < _UNCLAIM_REFRESH_SECONDS:
+        return cached[1]
+    if _quota_paused():
+        if cached:
+            return cached[1]
+        return _unclaim_payload(None, [], [], "Google Sheets is busy. The UNCLAIM table will load again shortly.")
+    try:
+        result = _read_unclaim_group(group_name, slot_number)
+    except Exception as exc:
+        message = _exc_first_line(exc, 300)
+        if cached:
+            return cached[1]
+        if "quota" in message.lower() or "[429]" in message:
+            message = "Google Sheets is busy. The UNCLAIM table will load again shortly."
+        return _unclaim_payload(None, [], [], message, ok=False)
+    _unclaim_cache[key] = (now, result)
+    return result
+
+
+def _unclaim_setting_rows(group: str, slot: int | None) -> list[GoogleSheetSetting]:
+    rows = [
+        row
+        for row in GoogleSheetSetting.objects.filter(group=group, slot__in=SHEET_SLOTS).order_by("slot")
+        if normalize_google_sheet_id(row.sheet_url)
+    ]
+    if slot is not None:
+        rows = [row for row in rows if row.slot == slot]
+    open_rows = [row for row in rows if not row.blocked]
+    return open_rows or rows
+
+
+def _read_unclaim_group(group: str, slot: int | None) -> dict:
+    rows = _unclaim_setting_rows(group, slot)
+    if not rows:
+        return _unclaim_payload(None, [], [], "No Google Sheet is saved for this group.", ok=False)
+    for row in rows:
+        spreadsheet = _open_spreadsheet(normalize_google_sheet_id(row.sheet_url), row.group or "KABOOM77")
+        worksheet = next(
+            (item for item in _worksheets(spreadsheet) if str(item.title).strip().casefold() == "unclaim"),
+            None,
+        )
+        if worksheet is None:
+            continue
+        columns, records = _unclaim_grid(worksheet.get("A1:N2000") or [])
+        detail = "Showing the first 2000 rows." if len(records) >= 1990 else ""
+        return _unclaim_payload(row, columns, records, detail)
+    return _unclaim_payload(rows[0], [], [], "This Google Sheet has no UNCLAIM tab.")
+
+
+def _unclaim_payload(row, columns: list[str], records: list[list[str]], detail: str, ok: bool = True) -> dict:
+    return {
+        "ok": ok and row is not None,
+        "sheet": row.slot if row is not None else None,
+        "sheet_name": (row.sheet_name or f"Google Sheet {row.slot}") if row is not None else "",
+        "columns": columns,
+        "rows": records,
+        "detail": detail,
+    }
+
+
+def _unclaim_grid(values: list) -> tuple[list[str], list[list[str]]]:
+    """First header row that names the bank columns, then each filled data row."""
+    rows = [[str(cell).strip() for cell in (row or [])] for row in values]
+    header_index = None
+    for index, row in enumerate(rows[:8]):
+        names = {cell.casefold() for cell in row if cell}
+        if "bank" in names and ("customer" in names or "status" in names):
+            header_index = index
+            break
+    if header_index is None:
+        for index, row in enumerate(rows):
+            if any(row):
+                header_index = index
+                break
+    if header_index is None:
+        return [], []
+    used = rows[header_index:]
+    width = 0
+    for row in used:
+        for index, cell in enumerate(row, start=1):
+            if cell:
+                width = max(width, index)
+    if width == 0:
+        return [], []
+    header = used[0][:width]
+    header += [""] * (width - len(header))
+    # The UNCLAIM list ends at STAFF. Columns after that are the sheet's own totals.
+    staff_at = next((index for index, name in enumerate(header) if name.casefold() == "staff"), None)
+    if staff_at is not None:
+        width = staff_at + 1
+        header = header[:width]
+    if header and header[0].casefold().replace(" ", "") in {"sheet", "sheetname"}:
+        header[0] = "sheet"
+    if len(header) > 1 and not header[1]:
+        header[1] = "name"
+    records = []
+    for row in used[1:]:
+        cells = row[:width]
+        cells += [""] * (width - len(cells))
+        if any(cells):
+            records.append(cells)
+    return header, records

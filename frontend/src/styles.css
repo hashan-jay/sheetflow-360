@@ -1766,6 +1766,84 @@ td.bank-name, td.bank-account, td.payment-method { font-weight: 700; color: #0f2
   box-shadow: 0 16px 40px rgba(15, 39, 68, 0.05);
 }
 
+.unclaim {
+  margin-top: 18px;
+  background: #fff;
+  border: 1px solid #c5e0cc;
+  border-radius: 22px;
+  box-shadow: 0 12px 28px rgba(23, 32, 51, 0.05);
+  overflow: hidden;
+}
+
+.unclaim-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 16px 18px 12px;
+  border-bottom: 1px solid #c5e0cc;
+}
+
+.unclaim-head h3 {
+  margin: 0;
+  color: #172033;
+}
+
+.unclaim-head p {
+  margin: 4px 0 0;
+  color: #3d6b4a;
+  font-weight: 600;
+}
+
+.unclaim-window {
+  max-height: 520px;
+  overflow: auto;
+}
+
+.unclaim-table {
+  width: max-content;
+  min-width: 100%;
+  border-collapse: collapse;
+}
+
+.unclaim-table th,
+.unclaim-table td {
+  padding: 7px 10px;
+  border-bottom: 1px solid #e6eeea;
+  white-space: nowrap;
+  font-size: 13px;
+  text-align: left;
+  color: #172033;
+}
+
+.unclaim-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f3faf5;
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+
+.unclaim-table td.is-amount {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.unclaim-table td.is-claimed {
+  background: #b7e4c7;
+  font-weight: 700;
+}
+
+.unclaim-table td.is-pending {
+  background: #fde68a;
+  font-weight: 700;
+}
+
+.unclaim-table td.is-open {
+  color: #334155;
+}
+
 .stats-head {
   position: relative;
   z-index: 6;

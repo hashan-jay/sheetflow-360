@@ -24,6 +24,7 @@ from brands.sheets import (
     sync_brands_for_day,
     sheet_presence,
     sent_withdraw_rows,
+    unclaim_board,
     withdraw_sheet_form,
     _when,
 )
@@ -161,6 +162,15 @@ class GoogleSheetSyncView(APIView):
             message = str(exc).splitlines()[0][:500] or "The Google Sheet could not be updated."
             return Response({"detail": message}, status=502)
         return Response(result)
+
+
+class UnclaimSheetView(APIView):
+    """Read-only copy of the Google Sheet UNCLAIM tab. It does not write."""
+
+    permission_classes = [IsAuthenticated]
+
+    def get(self, request):
+        return Response(unclaim_board(_chosen_group(request), request.query_params.get("sheet")))
 
 
 class SheetPipelineView(APIView):
