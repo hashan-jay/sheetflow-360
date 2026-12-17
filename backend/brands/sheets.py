@@ -449,6 +449,7 @@ def _sync_brands_for_day(day, slot: int, group: str = "KABOOM77") -> dict:
         withdraw_end=row.withdraw_end_row or 0,
         fresh_ids=True,
     )
+    _note_on_sheet(row, written)
     if worksheet is not None:
         worksheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == title), None)
     present = _cashbook_ids(worksheet) if worksheet is not None else set()
@@ -656,6 +657,7 @@ def _export_pending(limit: int, only_slot: int | None = None, group: str | None 
                 )
                 GoogleSheetSetting.objects.filter(pk=row.pk).update(last_error=message[:500])
             continue
+        _note_on_sheet(row, written)
         GoogleSheetSetting.objects.filter(pk=row.pk).update(
             last_error=_sheet_error(" ".join(errors))[:500],
             last_written_at=timezone.now() if written else row.last_written_at,
@@ -874,20 +876,12 @@ def _write_cashbook(
             continue
         try:
             ids, existing = _tab_ids(worksheet, fresh=fresh_ids)
-            now = time.monotonic()
-            if now - getattr(worksheet, "_kaboom_maint", 0.0) > 60:
+            # A duplicate id can hide an empty row. Clear those before choosing slots.
+            # The full-column bank repair waits until the new rows are already written.
+            if _id_column_has_duplicates(ids):
                 _clear_duplicate_ids(worksheet, ids, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_limit)
-                _clear_blank_category(worksheet, ids, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_limit)
-                deposit_choices = _bank_dropdown(worksheet, deposit_start)
-                withdraw_choices = _bank_dropdown(worksheet, withdraw_start) or deposit_choices
-                _snap_bank_spacing(worksheet, deposit_choices, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_limit)
-                worksheet._kaboom_maint = now
-            else:
-                if _id_column_has_duplicates(ids):
-                    _clear_duplicate_ids(worksheet, ids, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_limit)
-                deposit_choices = _bank_dropdown(worksheet, deposit_start)
-                withdraw_choices = _bank_dropdown(worksheet, withdraw_start) or deposit_choices
-            _copy_owner_validation(worksheet)
+            deposit_choices = _bank_dropdown(worksheet, deposit_start)
+            withdraw_choices = _bank_dropdown(worksheet, withdraw_start) or deposit_choices
             owner_choices = _owner_dropdown(worksheet)
             seen: set[str] = set()
             unique_items: list[Transaction] = []
@@ -899,12 +893,6 @@ def _write_cashbook(
             # IDs already on the tab (any Status) are never written again.
             already = [item for item in unique_items if item.external_id in existing]
             fresh = [item for item in unique_items if item.external_id not in existing]
-            _remember(already, slot)
-            deposit_already = [item for item in already if item.type != "WITHDRAW"] if write_deposits else []
-            withdraw_already = [item for item in already if item.type == "WITHDRAW"] if write_withdrawals else []
-            _align_existing_banks(worksheet, deposit_already, deposit_choices)
-            _align_existing_banks(worksheet, withdraw_already, withdraw_choices)
-            _align_existing_owners(worksheet, deposit_already + withdraw_already, owner_choices)
             deposits = [item for item in fresh if item.type != "WITHDRAW"] if write_deposits else []
             withdraws = [item for item in fresh if item.type == "WITHDRAW"] if write_withdrawals else []
             placed = _write_block(worksheet, ids, deposits, deposit_start, deposit_end, deposit_choices, owner_choices)
@@ -921,8 +909,20 @@ def _write_cashbook(
             for item in placed:
                 existing.add(item.external_id)
             worksheet._kaboom_ids = (ids, time.monotonic(), existing)
-            written.extend(already)
             written.extend(placed)
+            now = time.monotonic()
+            if now - getattr(worksheet, "_kaboom_maint", 0.0) > 60:
+                _clear_blank_category(worksheet, ids, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_limit)
+                _snap_bank_spacing(worksheet, deposit_choices, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_limit)
+                worksheet._kaboom_maint = now
+            _copy_owner_validation(worksheet)
+            deposit_already = [item for item in already if item.type != "WITHDRAW"] if write_deposits else []
+            withdraw_already = [item for item in already if item.type == "WITHDRAW"] if write_withdrawals else []
+            _align_existing_banks(worksheet, deposit_already, deposit_choices)
+            _align_existing_banks(worksheet, withdraw_already, withdraw_choices)
+            _align_existing_owners(worksheet, deposit_already + withdraw_already, owner_choices)
+            _remember(already, slot)
+            written.extend(already)
             left = (len(deposits) + len(withdraws)) - len(placed)
             if left:
                 errors.append(f"Tab {title} ran out of empty rows for {left} transaction(s).")
@@ -1971,23 +1971,32 @@ def repair_written_columns() -> int:
     return updated
 
 
+# The writing screen polls every second. Reading Google that often uses up the
+# read limit, and the writer then has to wait. Reuse the last read for a few seconds.
+_PRESENCE_REFRESH_SECONDS = 5
+_sheet_presence_cache: dict[tuple, tuple[float, dict]] = {}
+
+
 def sheet_presence(sheet: GoogleSheetSetting, day, fresh: bool = False) -> dict:
     """Transaction IDs actually present on one sheet tab, split by section.
 
-    The pipeline asks for a fresh read so a row moves to Written as soon as it is on the sheet.
+    A fresh request still reuses a read from the last few seconds. Rows just
+    written are added to that copy, so the screen moves them without another read.
     """
     key = (sheet.pk, day.isoformat())
     now = time.monotonic()
     cached = _sheet_presence_cache.get(key)
-    if not fresh and cached and now - cached[0] < 3:
-        return cached[1]
-    if _quota_paused() and cached:
-        return cached[1]
+    if cached:
+        age = now - cached[0]
+        if age < (3 if not fresh else _PRESENCE_REFRESH_SECONDS) or _quota_paused():
+            return cached[1]
+    elif _quota_paused():
+        return {"ok": False, "deposits": set(), "withdraws": set()}
     try:
         result = _read_sheet_presence(sheet, day)
-    except Exception as exc:
-        if "quota" in str(exc).lower():
-            _pause_for_quota()
+    except Exception:
+        # A screen refresh must not stop the writer. The writer pauses itself
+        # when a write is rejected for quota.
         if cached:
             return cached[1]
         return {"ok": False, "deposits": set(), "withdraws": set()}
@@ -1995,7 +2004,26 @@ def sheet_presence(sheet: GoogleSheetSetting, day, fresh: bool = False) -> dict:
     return result
 
 
-_sheet_presence_cache: dict[tuple, tuple[float, dict]] = {}
+def _note_on_sheet(sheet: GoogleSheetSetting, items: list[Transaction]) -> None:
+    """Remember IDs just written so the screen can show them without reading Google again."""
+    if not items:
+        return
+    now = time.monotonic()
+    grouped: dict[str, list[Transaction]] = {}
+    for item in items:
+        if item.txn_date is None or not item.external_id:
+            continue
+        grouped.setdefault(item.txn_date.isoformat(), []).append(item)
+    for day_text, group in grouped.items():
+        key = (sheet.pk, day_text)
+        cached = _sheet_presence_cache.get(key)
+        if not cached or not cached[1].get("ok"):
+            continue
+        result = cached[1]
+        for item in group:
+            bucket = result["withdraws"] if item.type == "WITHDRAW" else result["deposits"]
+            bucket.add(item.external_id)
+        _sheet_presence_cache[key] = (now, result)
 
 
 def _read_sheet_presence(sheet: GoogleSheetSetting, day) -> dict:
@@ -2289,6 +2317,7 @@ def commit_approved_withdraw(item: Transaction, parts: list[dict], slot=None) ->
         }
         if item.external_id in already:
             _remember([item], sheet.slot)
+            _note_on_sheet(sheet, [item])
             written_slots.append(sheet.slot)
             continue
         slots = _empty_slots(ids, start, end, len(checked))
@@ -2296,6 +2325,7 @@ def commit_approved_withdraw(item: Transaction, parts: list[dict], slot=None) ->
             raise ValueError("The withdraw section does not have enough empty rows.")
         _write_parts(worksheet, slots, item, checked)
         _remember([item], sheet.slot)
+        _note_on_sheet(sheet, [item])
         written_slots.append(sheet.slot)
     if not written_slots:
         raise ValueError("No open Google Sheet could take this withdrawal.")
