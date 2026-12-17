@@ -672,6 +672,7 @@ function unclaimCellClass(header, value) {
 }
 
 function UnclaimSheet({ group }) {
+  const [claimDate, setClaimDate] = useState(today);
   const [board, setBoard] = useState(null);
   const [error, setError] = useState("");
 
@@ -681,7 +682,8 @@ function UnclaimSheet({ group }) {
 
     async function load() {
       try {
-        const body = await api(`/api/unclaim-sheet/?group=${encodeURIComponent(group)}`);
+        const params = new URLSearchParams({ group, date: claimDate });
+        const body = await api(`/api/unclaim-sheet/?${params.toString()}`);
         if (cancel) return;
         setBoard(body);
         setError("");
@@ -696,14 +698,65 @@ function UnclaimSheet({ group }) {
       cancel = true;
       window.clearInterval(timer);
     };
-  }, [group]);
+  }, [group, claimDate]);
 
   const columns = board?.columns || [];
   const rows = board?.rows || [];
+  const claims = board?.claims || { processing: 0, written: 0, total: 0, rows: [] };
   const title = board?.sheet_name || "Google Sheet";
   const note = error || board?.detail || (columns.length ? `${rows.length.toLocaleString()} rows` : "Loading the UNCLAIM tab…");
 
   return (
+    <>
+    <section className="claim-deposits" aria-label="Detected claim deposits">
+      <div className="unclaim-head">
+        <div>
+          <h3>Claim deposits</h3>
+          <p>Detected CLAIMED DEPOSIT transactions · {claimDate}</p>
+        </div>
+        <DateField value={claimDate} onChange={setClaimDate} />
+      </div>
+      <div className="claim-counts" aria-label="Claim deposit progress">
+        <div>
+          <span>Processing</span>
+          <strong>{Number(claims.processing || 0).toLocaleString()}</strong>
+        </div>
+        <div>
+          <span>Written on UNCLAIM</span>
+          <strong>{Number(claims.written || 0).toLocaleString()}</strong>
+        </div>
+      </div>
+      <div className="unclaim-window">
+        <table className="unclaim-table">
+          <thead>
+            <tr>
+              {["Time", "ID", "Customer", "Player", "Bank", "Amount", "Brand", "UNCLAIM"].map((column) => (
+                <th key={column}>{column}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {(claims.rows || []).length === 0 && (
+              <tr>
+                <td className="empty" colSpan={8}>No claim deposits for this date.</td>
+              </tr>
+            )}
+            {(claims.rows || []).map((row) => (
+              <tr key={row.id}>
+                <td>{row.time}</td>
+                <td>{row.id}</td>
+                <td>{row.customer}</td>
+                <td>{row.player}</td>
+                <td>{row.bank}</td>
+                <td className="is-amount">{row.amount}</td>
+                <td>{row.brand}</td>
+                <td className={row.state === "Written" ? "is-claimed" : "is-pending"}>{row.state}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
     <section className="unclaim" aria-label="UNCLAIM sheet">
       <div className="unclaim-head">
         <div>
@@ -737,6 +790,7 @@ function UnclaimSheet({ group }) {
         </table>
       </div>
     </section>
+    </>
   );
 }
 

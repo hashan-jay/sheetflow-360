@@ -1766,6 +1766,7 @@ td.bank-name, td.bank-account, td.payment-method { font-weight: 700; color: #0f2
   box-shadow: 0 16px 40px rgba(15, 39, 68, 0.05);
 }
 
+.claim-deposits,
 .unclaim {
   margin-top: 18px;
   background: #fff;
@@ -1773,6 +1774,37 @@ td.bank-name, td.bank-account, td.payment-method { font-weight: 700; color: #0f2
   border-radius: 22px;
   box-shadow: 0 12px 28px rgba(23, 32, 51, 0.05);
   overflow: hidden;
+}
+
+.claim-counts {
+  display: flex;
+  gap: 12px;
+  padding: 14px 18px;
+}
+
+.claim-counts div {
+  min-width: 180px;
+  padding: 12px 14px;
+  border: 1px solid #c5e0cc;
+  border-radius: 14px;
+  background: #f3faf5;
+}
+
+.claim-counts span {
+  display: block;
+  color: #3d6b4a;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+}
+
+.claim-counts strong {
+  display: block;
+  margin-top: 4px;
+  color: #172033;
+  font-size: 28px;
+  line-height: 1.1;
 }
 
 .unclaim-head {

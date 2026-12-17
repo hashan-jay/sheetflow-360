@@ -171,7 +171,11 @@ class UnclaimSheetView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        return Response(unclaim_board(_chosen_group(request), request.query_params.get("sheet")))
+        return Response(unclaim_board(
+            _chosen_group(request),
+            request.query_params.get("sheet"),
+            _parse_day(request.query_params.get("date")),
+        ))
 
 
 class SheetPipelineView(APIView):

@@ -2816,30 +2816,102 @@ def _rehome_claimed_day_rows(spreadsheet, day_sheet, table: dict, row: GoogleShe
     _remember(settled, row.slot)
 
 
-def unclaim_board(group: str = "KABOOM77", slot=None) -> dict:
+def unclaim_board(group: str = "KABOOM77", slot=None, day=None) -> dict:
     """Read the UNCLAIM tab for the screen. This does not write or pause the sheet writer."""
     group_name = (group or "KABOOM77").strip() or "KABOOM77"
     slot_number = _slot_number(slot) if str(slot or "").isdigit() else None
+    chosen_day = day or sydney_today()
     key = (group_name, slot_number or 0)
     now = time.monotonic()
     cached = _unclaim_cache.get(key)
     if cached and now - cached[0] < _UNCLAIM_REFRESH_SECONDS:
-        return cached[1]
+        return _with_claim_deposits(group_name, chosen_day, cached[1])
     if _quota_paused():
         if cached:
-            return cached[1]
-        return _unclaim_payload(None, [], [], "Google Sheets is busy. The UNCLAIM table will load again shortly.")
+            return _with_claim_deposits(group_name, chosen_day, cached[1])
+        return _with_claim_deposits(
+            group_name,
+            chosen_day,
+            _unclaim_payload(None, [], [], "Google Sheets is busy. The UNCLAIM table will load again shortly."),
+        )
     try:
         result = _read_unclaim_group(group_name, slot_number)
     except Exception as exc:
         message = _exc_first_line(exc, 300)
         if cached:
-            return cached[1]
+            return _with_claim_deposits(group_name, chosen_day, cached[1])
         if "quota" in message.lower() or "[429]" in message:
             message = "Google Sheets is busy. The UNCLAIM table will load again shortly."
-        return _unclaim_payload(None, [], [], message, ok=False)
+        return _with_claim_deposits(
+            group_name,
+            chosen_day,
+            _unclaim_payload(None, [], [], message, ok=False),
+        )
     _unclaim_cache[key] = (now, result)
-    return result
+    return _with_claim_deposits(group_name, chosen_day, result)
+
+
+def _with_claim_deposits(group: str, day, board: dict) -> dict:
+    """Attach the day's detected claims without storing them in the sheet cache."""
+    payload = dict(board)
+    payload["claim_date"] = day.isoformat()
+    payload["claims"] = _detected_claim_deposits(group, day, board)
+    return payload
+
+
+def _unclaim_written_ids(board: dict) -> set[str]:
+    columns = board.get("columns") or []
+    try:
+        index = next(position for position, name in enumerate(columns) if name == "ID")
+    except StopIteration:
+        return set()
+    found: set[str] = set()
+    for row in board.get("rows") or []:
+        if index >= len(row):
+            continue
+        text = str(row[index]).strip()
+        if text.isdigit():
+            found.add(text)
+    return found
+
+
+def _detected_claim_deposits(group: str, day, board: dict) -> dict:
+    """Claimed deposits for one date, split by whether their id is on the UNCLAIM tab."""
+    written_ids = _unclaim_written_ids(board)
+    items = list(
+        Transaction.objects.filter(
+            txn_date=day,
+            type="DEPOSIT",
+            brand__is_active=True,
+            brand__group=group,
+            detail__icontains="claimed deposit",
+        )
+        .select_related("brand")
+        .order_by("-created_at", "-id")
+    )
+    rows = []
+    written = 0
+    processing = 0
+    for item in items:
+        on_sheet = item.external_id in written_ids
+        if on_sheet:
+            written += 1
+            state = "Written"
+        else:
+            processing += 1
+            state = "Processing"
+        rows.append({
+            "id": item.external_id,
+            "time": _when(item),
+            "customer": (item.player_name or "").strip(),
+            "player": (item.username or "").strip(),
+            "bank": _sheet_bank(item),
+            "amount": f"{abs(item.amount):.2f}",
+            "brand": item.brand.name,
+            "status": item.status,
+            "state": state,
+        })
+    return {"processing": processing, "written": written, "total": len(rows), "rows": rows}
 
 
 def _unclaim_setting_rows(group: str, slot: int | None) -> list[GoogleSheetSetting]:
