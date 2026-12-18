@@ -79,7 +79,7 @@ const WIDGETS = [
   ["pending_deposit", "Pending deposits", "pending-in", "PENDING", "DEPOSIT"],
   ["pending_withdraw", "Pending withdrawals", "pending-out", "PENDING", "WITHDRAW"],
   ["completed_deposit", "Completed deposits", "done-in", "COMPLETED", "DEPOSIT"],
-  ["claimed_deposit", "Claimed deposits", "claimed", "COMPLETED", "DEPOSIT"],
+  ["claimed_deposit", "Claimed deposits", "claimed", "All statuses", "All types"],
   ["completed_withdraw", "Completed withdrawals", "done-out", "COMPLETED", "WITHDRAW"],
   ["bonus", "Bonus", "bonus", "All statuses", "BONUS"],
   ["forfeited", "Forfeited", "forfeited", "All statuses", "FORFEITED"],
@@ -178,6 +178,11 @@ export default function Dashboard({ group = "KABOOM77" }) {
   const [refreshing, setRefreshing] = useState(false);
   const [opened, setOpened] = useState(null);
   const revision = useRef("");
+  const statsFeed = useRef("");
+  if (statsFeed.current !== "claimed-deposits") {
+    statsFeed.current = "claimed-deposits";
+    revision.current = "";
+  }
   const tableRef = useRef(null);
   const tableScroll = useRef(null);
   const openRow = useCallback((row) => openTransaction(row, setOpened), []);
@@ -356,13 +361,22 @@ export default function Dashboard({ group = "KABOOM77" }) {
   }
 
   const stats = useMemo(() => {
-    if (statsBrand === "All") return data?.stats || EMPTY_STATS;
-    if (data?.stats_by_brand?.[statsBrand]) return data.stats_by_brand[statsBrand];
-    return statsFromRows((data?.rows || []).filter((row) => row.brand === statsBrand));
+    const source = statsBrand === "All" ? (data?.rows || []) : (data?.rows || []).filter((row) => row.brand === statsBrand);
+    const claimed = claimedDepositStats(source);
+    if (statsBrand === "All") return { ...(data?.stats || EMPTY_STATS), claimed_deposit: claimed };
+    if (data?.stats_by_brand?.[statsBrand]) return { ...data.stats_by_brand[statsBrand], claimed_deposit: claimed };
+    return { ...statsFromRows(source), claimed_deposit: claimed };
   }, [data, statsBrand]);
   const pulse = useStatPulse(stats);
   const rows = useMemo(() => {
-    const source = (data?.rows || []).filter((row) => (focus ? matchesWidget(row, focus) : passesDropdown(row, status, type)) && matchesQuery(row, query));
+    const source = (data?.rows || []).filter((row) => {
+      const listed = focus === "claimed_deposit"
+        ? isListedClaimedDeposit(row)
+        : focus
+          ? matchesWidget(row, focus)
+          : passesDropdown(row, status, type);
+      return listed && matchesQuery(row, query);
+    });
     return sortRows(source, sortBy);
   }, [data, sortBy, focus, status, type, query]);
   if (data?.stats && data.stats.row_count == null) revision.current = "";
@@ -374,7 +388,9 @@ export default function Dashboard({ group = "KABOOM77" }) {
     [brands, group],
   );
   const windowRange = useVisibleRows(tableScroll, rows.length, ROW_HEIGHT);
-  const visibleRows = rows.slice(windowRange.start, windowRange.end);
+  const rangeStart = windowRange.start < rows.length ? windowRange.start : 0;
+  const rangeEnd = windowRange.start < rows.length ? Math.min(windowRange.end, rows.length) : rows.length;
+  const visibleRows = rows.slice(rangeStart, rangeEnd);
 
   const viewStatus = friendlyStatus(live, refreshing, data);
   const dayCount = Number(bucket(stats, "row_count").count) || 0;
@@ -537,11 +553,11 @@ export default function Dashboard({ group = "KABOOM77" }) {
                   </td>
                 </tr>
               )}
-              <RowSpacer height={windowRange.start * ROW_HEIGHT} />
+              <RowSpacer height={rangeStart * ROW_HEIGHT} />
               {visibleRows.map((row) => (
                 <TransactionRow key={`${row.brand}-${row.id}`} row={row} onOpen={openRow} />
               ))}
-              <RowSpacer height={(rows.length - windowRange.end) * ROW_HEIGHT} />
+              <RowSpacer height={Math.max(0, rows.length - rangeEnd) * ROW_HEIGHT} />
             </tbody>
           </table>
         </div>
@@ -2236,6 +2252,21 @@ function matchesWidget(row, key) {
 
 function isClaimedDeposit(row) {
   return row?.type === "DEPOSIT" && String(row.detail || "").toLowerCase().includes("claimed deposit");
+}
+
+function isListedClaimedDeposit(row) {
+  return row?.status === "COMPLETED" && isClaimedDeposit(row);
+}
+
+function claimedDepositStats(rows) {
+  let count = 0;
+  let amount = 0;
+  for (const row of rows) {
+    if (!isListedClaimedDeposit(row)) continue;
+    count += 1;
+    amount += cents(row.amount);
+  }
+  return { count, amount: fromCents(amount) };
 }
 
 function rowBucket(row) {
