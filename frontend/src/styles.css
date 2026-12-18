@@ -1776,6 +1776,18 @@ td.bank-name, td.bank-account, td.payment-method { font-weight: 700; color: #0f2
   overflow: hidden;
 }
 
+.claim-deposits {
+  overflow: visible;
+  position: relative;
+  z-index: 4;
+}
+
+.claim-deposits .calendar {
+  left: auto;
+  right: 0;
+  z-index: 5;
+}
+
 .claim-counts {
   display: flex;
   gap: 12px;
