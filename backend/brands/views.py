@@ -940,6 +940,9 @@ def _stat_key(row: dict) -> str:
     if status == "REJECTED":
         return "rejected"
     if status == "COMPLETED" and kind == "DEPOSIT":
+        # Claimed deposits stay in the transaction table. They are not part of this card.
+        if "claimed deposit" in str(row.get("detail") or "").casefold():
+            return ""
         return "completed_deposit"
     if status == "COMPLETED" and kind == "WITHDRAW":
         return "completed_withdraw"
@@ -972,7 +975,10 @@ def _stats_rows(rows: list[dict]) -> dict:
             return
 
     for row in rows:
-        add(_stat_key(row), row.get("amount"))
+        key = _stat_key(row)
+        if key not in totals:
+            continue
+        add(key, row.get("amount"))
 
     stats = {key: {"count": count, "amount": f"{amount:.2f}"} for key, (count, amount) in totals.items()}
     net_amount = totals["completed_deposit"][1] + totals["completed_withdraw"][1]

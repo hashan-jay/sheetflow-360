@@ -2032,8 +2032,8 @@ function statsFromRows(rows) {
     other: [0, 0],
   };
   for (const row of rows) {
-    const key = rowBucket(row);
-    const bucketTotals = totals[key] || totals.other;
+    const bucketTotals = totals[rowBucket(row)];
+    if (!bucketTotals) continue;
     bucketTotals[0] += 1;
     bucketTotals[1] += cents(row.amount);
   }
@@ -2219,6 +2219,7 @@ function passesDropdown(row, status, type) {
   if (type !== "All types" && row.type !== type) return false;
   if (status === "All statuses") return true;
   if (status === "OTHER") return rowBucket(row) === "other";
+  if (status === "COMPLETED" && type === "DEPOSIT" && isClaimedDeposit(row)) return false;
   return row.status === status;
 }
 
@@ -2230,6 +2231,10 @@ function matchesWidget(row, key) {
   return rowBucket(row) === key;
 }
 
+function isClaimedDeposit(row) {
+  return row?.type === "DEPOSIT" && String(row.detail || "").toLowerCase().includes("claimed deposit");
+}
+
 function rowBucket(row) {
   const status = row.status;
   const kind = row.type;
@@ -2237,7 +2242,10 @@ function rowBucket(row) {
   if (status === "PENDING" && kind === "WITHDRAW") return "pending_withdraw";
   if (status === "PROCESSING") return "processing";
   if (status === "REJECTED") return "rejected";
-  if (status === "COMPLETED" && kind === "DEPOSIT") return "completed_deposit";
+  if (status === "COMPLETED" && kind === "DEPOSIT") {
+    if (isClaimedDeposit(row)) return "";
+    return "completed_deposit";
+  }
   if (status === "COMPLETED" && kind === "WITHDRAW") return "completed_withdraw";
   if (kind === "BONUS") return "bonus";
   if (kind === "FORFEITED") return "forfeited";
