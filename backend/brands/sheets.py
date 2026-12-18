@@ -2859,6 +2859,9 @@ def _with_claim_deposits(group: str, day, board: dict) -> dict:
     return payload
 
 
+_claim_written_seen: dict[tuple[str, str], tuple[set[str], set[str]]] = {}
+
+
 def _unclaim_written_ids(board: dict) -> set[str]:
     columns = board.get("columns") or []
     try:
@@ -2875,19 +2878,45 @@ def _unclaim_written_ids(board: dict) -> set[str]:
     return found
 
 
+def _stable_written_ids(group: str, day, board: dict) -> set[str]:
+    """Keep a claimed id that was already read on UNCLAIM when one refresh misses it.
+
+    Two identical reads are trusted. A single shorter read does not remove an id.
+    """
+    fresh = _unclaim_written_ids(board)
+    key = (group, day.isoformat())
+    if not board.get("ok"):
+        _last, stable = _claim_written_seen.get(key, (set(), set()))
+        return set(stable or fresh)
+    last, stable = _claim_written_seen.get(key, (set(), set()))
+    if fresh == last:
+        stable = set(fresh)
+    else:
+        stable = set(stable) | set(fresh) | set(last)
+    _claim_written_seen[key] = (set(fresh), set(stable))
+    return stable
+
+
 def _detected_claim_deposits(group: str, day, board: dict) -> dict:
     """Claimed deposits for one date, split by whether their id is on the UNCLAIM tab."""
-    written_ids = _unclaim_written_ids(board)
-    items = list(
-        Transaction.objects.filter(
-            txn_date=day,
-            type="DEPOSIT",
-            brand__is_active=True,
-            brand__group=group,
-            detail__icontains="claimed deposit",
-        )
-        .select_related("brand")
-        .order_by("-created_at", "-id")
+    written_ids = _stable_written_ids(group, day, board)
+    base = Transaction.objects.filter(
+        txn_date=day,
+        type="DEPOSIT",
+        brand__is_active=True,
+        brand__group=group,
+    ).select_related("brand")
+    found: dict[int, Transaction] = {
+        item.pk: item
+        for item in base.filter(detail__icontains="claimed deposit")
+    }
+    if written_ids:
+        for item in base.filter(external_id__in=written_ids):
+            found.setdefault(item.pk, item)
+    items = sorted(
+        found.values(),
+        key=lambda item: ((item.created_at or item.updated_at).timestamp() if (item.created_at or item.updated_at) else 0, item.id),
+        reverse=True,
     )
     rows = []
     written = 0

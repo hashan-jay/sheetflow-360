@@ -348,6 +348,20 @@ def _store_rows(brand: Brand, day: date, raw_rows: list[dict], catalog: dict[str
     if not prepared:
         return False
     prepared = list({item.external_id: item for item in prepared}.values())
+    already_claimed = set(
+        Transaction.objects.filter(
+            brand=brand,
+            external_id__in=[item.external_id for item in prepared],
+            detail__icontains="claimed deposit",
+        ).values_list("external_id", flat=True)
+    )
+    if already_claimed:
+        for item in prepared:
+            if item.external_id not in already_claimed:
+                continue
+            if "claimed deposit" in (item.detail or "").casefold():
+                continue
+            item.detail = " · ".join(part for part in ((item.detail or "").strip(), "CLAIMED DEPOSIT") if part)
     _save_company_banks(
         {
             bank_id: (code, account)
