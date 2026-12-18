@@ -257,10 +257,13 @@ class SheetPipelineView(APIView):
             written = [card for card in written if card.get("claimed")]
             completed = [item for item in completed if _is_claimed_deposit(item)]
         elif kind != "ALL":
-            latest = [card for card in latest if card["type"] == kind]
-            pending = [card for card in pending if card["type"] == kind]
-            written = [card for card in written if card["type"] == kind]
-            completed = [item for item in completed if item.type == kind]
+            latest = [card for card in latest if card["type"] == kind and not (kind == "DEPOSIT" and card.get("claimed"))]
+            pending = [card for card in pending if card["type"] == kind and not (kind == "DEPOSIT" and card.get("claimed"))]
+            written = [card for card in written if card["type"] == kind and not (kind == "DEPOSIT" and card.get("claimed"))]
+            completed = [
+                item for item in completed
+                if item.type == kind and not (kind == "DEPOSIT" and _is_claimed_deposit(item))
+            ]
         target_count = len(pending) + len(written)
         received_total = len(latest) + target_count if kind == "CLAIMED" else stored.count()
         return Response({
