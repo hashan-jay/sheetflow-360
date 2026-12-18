@@ -4239,6 +4239,9 @@ th, td { padding: 7px 10px; }
 th { background: #ffffff; color: #3d6b4a; }
 .txn-window th { background: #0f2744; color: #f8fafc; }
 tr.txn-row:hover td { background: #f7f7f7; }
+tr.claimed-deposit td { background: #fdba74; }
+tr.txn-row.claimed-deposit:hover td,
+tbody tr.claimed-deposit:hover td { background: #fb923c; }
 .table-wrap, .ledger, .transfers-table { border-color: #c5e0cc; background: #ffffff; }
 input, select, textarea {
   background: #ffffff;

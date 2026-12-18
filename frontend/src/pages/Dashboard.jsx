@@ -2336,6 +2336,9 @@ function friendlyStatus(live, refreshing, data) {
 }
 
 function rowClass(row) {
+  if (row.type === "DEPOSIT" && String(row.detail || "").toLowerCase().includes("claimed deposit")) {
+    return "claimed-deposit";
+  }
   if (row.status === "PENDING") return "pending";
   if (row.status === "REJECTED") return "rejected";
   if (row.type === "DEPOSIT") return "deposit";
