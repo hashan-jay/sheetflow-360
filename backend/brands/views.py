@@ -245,16 +245,24 @@ class SheetPipelineView(APIView):
                 written.append(card)
             elif _show_in_received(item):
                 latest.append(card)
-        kind = (request.query_params.get("type") or "ALL").strip().upper()
-        if kind not in {"DEPOSIT", "WITHDRAW"}:
+        kind = (request.query_params.get("type") or "ALL").strip().upper().replace("_", " ")
+        if kind in {"CLAIMED", "CLAIMED DEPOSIT"}:
+            kind = "CLAIMED"
+        elif kind not in {"DEPOSIT", "WITHDRAW"}:
             kind = "ALL"
         completed = [item for item in received if item.status == "COMPLETED"]
-        if kind != "ALL":
+        if kind == "CLAIMED":
+            latest = [card for card in latest if card.get("claimed")]
+            pending = [card for card in pending if card.get("claimed")]
+            written = [card for card in written if card.get("claimed")]
+            completed = [item for item in completed if _is_claimed_deposit(item)]
+        elif kind != "ALL":
             latest = [card for card in latest if card["type"] == kind]
             pending = [card for card in pending if card["type"] == kind]
             written = [card for card in written if card["type"] == kind]
             completed = [item for item in completed if item.type == kind]
         target_count = len(pending) + len(written)
+        received_total = len(latest) + target_count if kind == "CLAIMED" else stored.count()
         return Response({
             "date": day.isoformat(),
             "sheets": [row.sheet_name or f"Google Sheet {row.slot}" for row in sheets],
@@ -265,7 +273,7 @@ class SheetPipelineView(APIView):
             "sheet": selected.slot if selected is not None else None,
             "received": {
                 "got": len(latest),
-                "total": stored.count(),
+                "total": received_total,
                 "rows": latest,
             },
             "pending": {
@@ -440,6 +448,7 @@ def _pipeline_card(item: Transaction, sent: list[GoogleSheetSetting]) -> dict:
         "time": when,
         "name": item.player_name or item.username,
         "sheets": [row.sheet_name or f"Google Sheet {row.slot}" for row in sent],
+        "claimed": _is_claimed_deposit(item),
     }
 
 

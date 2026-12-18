@@ -91,7 +91,7 @@ Vite proxies `/api` to `127.0.0.1:8021`. `migrate` and `bootstrap` have already 
 6. Paste the sheet link, set the deposit and withdrawal row ranges, and save both.
 7. Leave **Auto Sync** on to write new completed rows, or use **Sync with Google Sheet** for the selected sync date.
 8. Return to the dashboard, pick the date and brand, and review deposits, withdrawals, and the status log.
-9. Use **Sheet writing** to see rows received from the API, rows still being written, and rows already on the sheet.
+9. Use **Sheet writing** to see rows received from the API, rows still being written, and rows already on the sheet. **Claimed Deposit** uses those same three columns for transactions marked CLAIMED DEPOSIT.
 10. Review **Statistics** under the transaction list. **Claim deposits**, directly beneath Statistics, lists that date's detected CLAIMED DEPOSIT transactions and how many are still processing or already written on UNCLAIM. The date selector opens on the current Sydney date. **UNCLAIM**, under that section, shows the UNCLAIM tab.
 
 The status log keeps three lines visible. Scroll inside the box to read older lines. Each line has the Sydney date and time.

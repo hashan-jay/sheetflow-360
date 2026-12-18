@@ -1395,7 +1395,12 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
           </select>
         </label>
         <div className="pipeline-type" role="group" aria-label="Transaction type">
-          {["ALL", "DEPOSIT", "WITHDRAW"].map((option) => (
+          {[
+            ["ALL", "ALL"],
+            ["DEPOSIT", "DEPOSIT"],
+            ["WITHDRAW", "WITHDRAW"],
+            ["CLAIMED", "CLAIMED DEPOSIT"],
+          ].map(([option, label]) => (
             <button
               key={option}
               type="button"
@@ -1403,7 +1408,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
               aria-pressed={kind === option}
               onClick={() => setKind(option)}
             >
-              {option}
+              {label}
             </button>
           ))}
         </div>
@@ -1416,7 +1421,8 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         detail="received by the API"
         rows={received.rows}
         mark="unwritten"
-        empty="No transactions received for this date."
+        empty={kind === "CLAIMED" ? "No claimed deposits received for this date." : "No transactions received for this date."}
+        showClaimedLabel={kind === "CLAIMED"}
       />
       <PipelineColumn
         tone="pending"
@@ -1427,8 +1433,9 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         note={sheetLine}
         rows={pending.rows}
         mark="waiting"
-        empty="No transactions are waiting to be written."
+        empty={kind === "CLAIMED" ? "No claimed deposits are waiting to be written." : "No transactions are waiting to be written."}
         onSplit={setSplitRow}
+        showClaimedLabel={kind === "CLAIMED"}
       />
       <PipelineColumn
         tone="written"
@@ -1440,8 +1447,9 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         rows={written.rows}
         mark="fresh"
         freshIds={freshWritten}
-        empty="No transactions have been written for this date."
-        onViewSent={() => setSentOpen(true)}
+        empty={kind === "CLAIMED" ? "No claimed deposits have been written for this date." : "No transactions have been written for this date."}
+        onViewSent={kind === "CLAIMED" ? undefined : () => setSentOpen(true)}
+        showClaimedLabel={kind === "CLAIMED"}
       />
       {sentOpen && (
         <SentWithdrawDialog
@@ -1468,7 +1476,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
   );
 }
 
-function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, mark, freshIds, onSplit, onViewSent }) {
+function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, mark, freshIds, onSplit, onViewSent, showClaimedLabel = false }) {
   const share = total > 0 ? Math.min(100, Math.round((got / total) * 100)) : 0;
   return (
     <article className={`pipeline-card is-${tone}`}>
@@ -1496,7 +1504,7 @@ function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, ma
               <span className="pipeline-id">{row.id}</span>
               <span className="pipeline-name">{row.name}</span>
               <strong className="pipeline-amount">{row.amount}</strong>
-              <em className={row.type === "WITHDRAW" ? "is-withdraw" : ""}>{row.type}</em>
+              <em className={row.type === "WITHDRAW" ? "is-withdraw" : ""}>{showClaimedLabel && row.claimed ? "CLAIMED DEPOSIT" : row.type}</em>
               {row.approvable && (
                 <span className="pipeline-actions">
                   <button type="button" onClick={() => onSplit(row)}>Split or send</button>
