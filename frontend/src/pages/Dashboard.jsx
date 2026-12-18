@@ -57,6 +57,7 @@ const EMPTY_STATS = {
   pending_deposit: EMPTY_BUCKET,
   pending_withdraw: EMPTY_BUCKET,
   completed_deposit: EMPTY_BUCKET,
+  claimed_deposit: EMPTY_BUCKET,
   completed_withdraw: EMPTY_BUCKET,
   bonus: EMPTY_BUCKET,
   forfeited: EMPTY_BUCKET,
@@ -78,6 +79,7 @@ const WIDGETS = [
   ["pending_deposit", "Pending deposits", "pending-in", "PENDING", "DEPOSIT"],
   ["pending_withdraw", "Pending withdrawals", "pending-out", "PENDING", "WITHDRAW"],
   ["completed_deposit", "Completed deposits", "done-in", "COMPLETED", "DEPOSIT"],
+  ["claimed_deposit", "Claimed deposits", "claimed", "COMPLETED", "DEPOSIT"],
   ["completed_withdraw", "Completed withdrawals", "done-out", "COMPLETED", "WITHDRAW"],
   ["bonus", "Bonus", "bonus", "All statuses", "BONUS"],
   ["forfeited", "Forfeited", "forfeited", "All statuses", "FORFEITED"],
@@ -2024,6 +2026,7 @@ function statsFromRows(rows) {
     pending_deposit: [0, 0],
     pending_withdraw: [0, 0],
     completed_deposit: [0, 0],
+    claimed_deposit: [0, 0],
     completed_withdraw: [0, 0],
     bonus: [0, 0],
     forfeited: [0, 0],
@@ -2243,7 +2246,7 @@ function rowBucket(row) {
   if (status === "PROCESSING") return "processing";
   if (status === "REJECTED") return "rejected";
   if (status === "COMPLETED" && kind === "DEPOSIT") {
-    if (isClaimedDeposit(row)) return "";
+    if (isClaimedDeposit(row)) return "claimed_deposit";
     return "completed_deposit";
   }
   if (status === "COMPLETED" && kind === "WITHDRAW") return "completed_withdraw";

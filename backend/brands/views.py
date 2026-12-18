@@ -940,9 +940,9 @@ def _stat_key(row: dict) -> str:
     if status == "REJECTED":
         return "rejected"
     if status == "COMPLETED" and kind == "DEPOSIT":
-        # Claimed deposits stay in the transaction table. They are not part of this card.
+        # Claimed deposits have their own card. They stay out of completed deposits.
         if "claimed deposit" in str(row.get("detail") or "").casefold():
-            return ""
+            return "claimed_deposit"
         return "completed_deposit"
     if status == "COMPLETED" and kind == "WITHDRAW":
         return "completed_withdraw"
@@ -958,6 +958,7 @@ def _stats_rows(rows: list[dict]) -> dict:
         "pending_deposit",
         "pending_withdraw",
         "completed_deposit",
+        "claimed_deposit",
         "completed_withdraw",
         "bonus",
         "forfeited",

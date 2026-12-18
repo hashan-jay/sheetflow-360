@@ -2179,6 +2179,7 @@ button.stats-net.is-live strong {
 .widget.pending-in { --accent: #d97706; }
 .widget.pending-out { --accent: #c2410c; }
 .widget.done-in { --accent: #15803d; }
+.widget.claimed { --accent: #ea580c; }
 .widget.done-out { --accent: #b91c1c; }
 .widget.bonus { --accent: #1d4ed8; }
 .widget.forfeited { --accent: #7c3aed; }
