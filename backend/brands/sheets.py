@@ -2219,8 +2219,72 @@ def _customer_key(value: object) -> str:
     return " ".join(str(value or "").casefold().split())
 
 
+def _customer_tokens(value: object) -> tuple[str, ...]:
+    """Name words used for an UNCLAIM customer tally. Middle initials are ignored."""
+    return tuple(token for token in _customer_key(value).split() if len(token) > 1)
+
+
+def _close_customer_token(left: str, right: str) -> bool:
+    if left == right:
+        return True
+    if _one_letter_apart(left, right):
+        return True
+    if len(left) != len(right) or len(left) < 5:
+        return False
+    diffs = [index for index, pair in enumerate(zip(left, right)) if pair[0] != pair[1]]
+    if len(diffs) != 2 or diffs[1] != diffs[0] + 1:
+        return False
+    first = diffs[0]
+    return left[first] == right[first + 1] and left[first + 1] == right[first]
+
+
+def _customers_tally(left: object, right: object) -> bool:
+    """True when two customer names are the same person on the UNCLAIM row.
+
+    Case and spacing are ignored. A middle initial may be missing. A sheet name
+    may be the shorter bank name, and one longer word may differ by a small spelling change.
+    """
+    left_tokens = _customer_tokens(left)
+    right_tokens = _customer_tokens(right)
+    if not left_tokens or not right_tokens:
+        return False
+    if left_tokens == right_tokens:
+        return True
+    left_set, right_set = set(left_tokens), set(right_tokens)
+    shorter, longer = (left_set, right_set) if len(left_set) <= len(right_set) else (right_set, left_set)
+    if shorter <= longer and any(len(token) >= 4 for token in shorter):
+        return True
+    if len(left_tokens) != len(right_tokens):
+        return False
+    unused = list(right_tokens)
+    close_used = False
+    for token in left_tokens:
+        exact = next((index for index, other in enumerate(unused) if other == token), None)
+        if exact is not None:
+            unused.pop(exact)
+            continue
+        close = next((index for index, other in enumerate(unused) if _close_customer_token(token, other)), None)
+        if close is None or close_used:
+            return False
+        unused.pop(close)
+        close_used = True
+    return not unused
+
+
 def _bank_match_key(value: object) -> tuple[str, ...]:
     return tuple(token for token in _bank_tokens(str(value or "")) if token not in _BANK_FILLERS)
+
+
+def _unclaim_txn_id(value: object) -> str:
+    text = str(value or "").strip()
+    if text.isdigit():
+        return text
+    match = re.match(r"(\d{6,})", text)
+    return match.group(1) if match else ""
+
+
+def _status_is_unclaim(value: object) -> bool:
+    return str(value or "").strip().casefold() == "unclaim"
 
 
 def _day_key(value: object) -> str:
@@ -2247,13 +2311,21 @@ def _col_letter(index: int) -> str:
     return letters
 
 
-def _claim_key(item: Transaction) -> tuple[str, tuple[str, ...], str, str] | None:
-    day = str(item.txn_date.day) if item.txn_date is not None else ""
+def _claim_identity(item: Transaction) -> tuple[tuple[str, ...], str, str] | None:
     bank = _bank_match_key(_sheet_bank(item))
     customer = _customer_key(item.player_name)
     amount = _amount_key(item.amount)
-    if not day or not bank or not customer or not amount:
+    if not bank or not customer or not amount:
         return None
+    return (bank, customer, amount)
+
+
+def _claim_key(item: Transaction) -> tuple[str, tuple[str, ...], str, str] | None:
+    identity = _claim_identity(item)
+    day = str(item.txn_date.day) if item.txn_date is not None else ""
+    if identity is None or not day:
+        return None
+    bank, customer, amount = identity
     return (day, bank, customer, amount)
 
 
@@ -2284,26 +2356,28 @@ def _parse_unclaim_table(worksheet, values: list) -> dict | None:
         return None
     header = rows[header_index]
 
-    def exact(name: str, start: int = 0) -> int | None:
+    def named(name: str, start: int = 0) -> int | None:
+        wanted = name.casefold()
         for index in range(start, len(header)):
-            if header[index] == name:
+            if header[index].casefold() == wanted:
                 return index
         return None
 
+    id_at = named("ID")
     columns = {
-        "date": exact("DATE"),
-        "time": exact("TIME"),
-        "bank": exact("BANK"),
-        "customer": exact("CUSTOMER"),
-        "amount": exact("AMOUNT"),
-        "status": exact("STATUS"),
-        "new_status": exact("New STATUS"),
-        "id": exact("ID"),
-        "claim_date": exact("Date"),
-        "player": exact("PLAYER"),
-        "company": exact("COMPANY"),
+        "date": named("DATE"),
+        "time": named("TIME"),
+        "bank": named("BANK"),
+        "customer": named("CUSTOMER"),
+        "amount": named("AMOUNT"),
+        "status": named("STATUS"),
+        "new_status": named("New STATUS"),
+        "id": id_at,
+        "claim_date": named("Date", (id_at + 1) if id_at is not None else 0),
+        "player": named("PLAYER"),
+        "company": named("COMPANY"),
     }
-    if None in (columns["date"], columns["bank"], columns["customer"], columns["amount"], columns["id"]):
+    if None in (columns["date"], columns["bank"], columns["customer"], columns["amount"], columns["id"], columns["status"]):
         return None
     parsed = []
     for offset, row in enumerate(rows[header_index + 1 :], start=header_index + 2):
@@ -2315,31 +2389,123 @@ def _parse_unclaim_table(worksheet, values: list) -> dict | None:
         if not any((day, bank, customer, amount)):
             continue
         txn_id = cells[columns["id"]]
-        new_status = cells[columns["new_status"]] if columns["new_status"] is not None else ""
+        status = cells[columns["status"]] if columns["status"] is not None else ""
         parsed.append({
             "row": offset,
             "cells": cells,
             "id": txn_id,
+            "id_key": _unclaim_txn_id(txn_id),
             "open": txn_id.casefold() in _UNCLAIM_PLACEHOLDERS,
+            "status": status,
+            "unclaim": _status_is_unclaim(status),
+            "day": day,
+            "bank": bank,
+            "customer": customer,
+            "customer_text": cells[columns["customer"]],
+            "amount": amount,
             "match": (day, bank, customer, amount) if day and bank and customer and amount else None,
             "stamp": (_clock_part(cells[columns["time"]]) if columns["time"] is not None else "",),
         })
     return {"worksheet": worksheet, "columns": columns, "rows": parsed, "header_row": header_index + 1}
 
 
+def _row_fits_claim(row: dict, item: Transaction) -> bool:
+    identity = _claim_identity(item)
+    if identity is None or not row.get("bank") or not row.get("amount"):
+        return False
+    bank, _customer, amount = identity
+    if row["bank"] != bank or row["amount"] != amount:
+        return False
+    return _customers_tally(item.player_name, row.get("customer_text") or row.get("customer"))
+
+
+def _claim_hits(table: dict, item: Transaction, used: set[int], exact_customer: bool) -> list[dict]:
+    identity = _claim_identity(item)
+    if identity is None:
+        return []
+    bank, customer, amount = identity
+    hits = []
+    for row in table["rows"]:
+        if row["row"] in used or not row.get("unclaim"):
+            continue
+        own = row.get("id_key") == item.external_id
+        if not row["open"] and not own:
+            continue
+        if row.get("bank") != bank or row.get("amount") != amount:
+            continue
+        if exact_customer:
+            if row.get("customer") != customer:
+                continue
+        elif not _customers_tally(item.player_name, row.get("customer_text") or row.get("customer")):
+            continue
+        hits.append(row)
+    return hits
+
+
+def _one_claim_hit(hits: list[dict], item: Transaction) -> dict | None:
+    if len(hits) == 1:
+        return hits[0]
+    if len(hits) < 2 or item.txn_date is None:
+        return None
+    day = str(item.txn_date.day)
+    dated = [row for row in hits if row.get("day") == day]
+    if len(dated) == 1:
+        return dated[0]
+    return None
+
+
 def _unique_unclaim_row(table: dict, item: Transaction, used: set[int]) -> dict | None:
-    own = [row for row in table["rows"] if row["id"] == item.external_id and row["row"] not in used]
+    own = [
+        row for row in table["rows"]
+        if row.get("id_key") == item.external_id and row["row"] not in used and _row_fits_claim(row, item)
+    ]
     if len(own) == 1:
         return own[0]
     if len(own) > 1:
         return None
+    if _is_claimed_deposit(item):
+        exact = _one_claim_hit(_claim_hits(table, item, used, True), item)
+        if exact is not None:
+            return exact
+        return _one_claim_hit(_claim_hits(table, item, used, False), item)
     key = _claim_key(item)
     if key is None:
         return None
-    hits = [row for row in table["rows"] if row["row"] not in used and row["open"] and row["match"] == key]
+    hits = [
+        row for row in table["rows"]
+        if row["row"] not in used and row["open"] and row.get("unclaim") and row["match"] == key
+    ]
     if len(hits) == 1:
         return hits[0]
     return None
+
+
+def _unclaim_choice(wanted: str, choices: list[str]) -> str:
+    text = str(wanted or "").strip()
+    if not text or not choices:
+        return text
+    key = text.casefold()
+    for choice in choices:
+        if str(choice).strip().casefold() == key:
+            return choice
+    return text
+
+
+def _attach_unclaim_dropdowns(table: dict) -> None:
+    if table.get("dropdowns") is not None:
+        return
+    worksheet = table["worksheet"]
+    cached = getattr(worksheet, "_kaboom_unclaim_dropdowns", None)
+    if isinstance(cached, dict):
+        table["dropdowns"] = cached
+        return
+    columns = table["columns"]
+    dropdowns = {}
+    for name in ("new_status", "company"):
+        index = columns.get(name)
+        dropdowns[name] = _read_dropdown(worksheet, _col_letter(index), 2, 12) if index is not None else []
+    worksheet._kaboom_unclaim_dropdowns = dropdowns
+    table["dropdowns"] = dropdowns
 
 
 def _unclaim_updates(table: dict, found: dict, item: Transaction) -> list[dict]:
@@ -2348,12 +2514,13 @@ def _unclaim_updates(table: dict, found: dict, item: Transaction) -> list[dict]:
     cells = found["cells"]
     row_number = found["row"]
     claim_day = str(item.txn_date.day) if item.txn_date is not None else ""
+    dropdowns = table.get("dropdowns") or {}
     wanted = {
-        "new_status": "Claimed Depo",
+        "new_status": _unclaim_choice("Claimed Depo", dropdowns.get("new_status") or []),
         "id": item.external_id,
         "claim_date": claim_day,
         "player": (item.username or "").strip(),
-        "company": (item.brand.name or "").strip(),
+        "company": _unclaim_choice((item.brand.name or "").strip(), dropdowns.get("company") or []),
     }
     ranges = []
     for name, value in wanted.items():
@@ -2362,9 +2529,9 @@ def _unclaim_updates(table: dict, found: dict, item: Transaction) -> list[dict]:
             continue
         current = cells[index] if index < len(cells) else ""
         if name == "id":
-            if current.casefold() not in _UNCLAIM_PLACEHOLDERS and current != item.external_id:
+            if _unclaim_txn_id(current) == item.external_id:
                 continue
-            if current == item.external_id:
+            if current.casefold() not in _UNCLAIM_PLACEHOLDERS and current != item.external_id:
                 continue
         elif current:
             continue
@@ -2386,8 +2553,27 @@ def _mark_claimed(items: list[Transaction]) -> None:
         item.detail = text
 
 
+def _claim_row_complete(table: dict, found: dict, item: Transaction) -> bool:
+    columns = table["columns"]
+    cells = found["cells"]
+
+    def cell(name: str) -> str:
+        index = columns.get(name)
+        if index is None or index >= len(cells):
+            return ""
+        return str(cells[index] or "").strip()
+
+    return (
+        _unclaim_txn_id(cell("id")) == item.external_id
+        and cell("new_status").casefold() == "claimed depo"
+        and bool(cell("claim_date"))
+        and cell("player") == (item.username or "").strip()
+        and cell("company").casefold() == (item.brand.name or "").strip().casefold()
+    )
+
+
 def _settle_unclaim_deposits(spreadsheet, deposits: list[Transaction]) -> tuple[list[Transaction], list[Transaction]]:
-    """Put a unique DATE, BANK, CUSTOMER, and AMOUNT match on the UNCLAIM row.
+    """Put a unique BANK, CUSTOMER, and AMOUNT match on the Unclaim row.
 
     Those deposits are not written on the day tab. A claimed deposit with no
     unique row yet waits, instead of being written as a normal deposit.
@@ -2401,6 +2587,9 @@ def _settle_unclaim_deposits(spreadsheet, deposits: list[Transaction]) -> tuple[
         return [], [item for item in deposits if _is_claimed_deposit(item)]
     if not table:
         return [], [item for item in deposits if _is_claimed_deposit(item)]
+    if _sheet_is_locked(table["worksheet"]):
+        return [], [item for item in deposits if _is_claimed_deposit(item)]
+    _attach_unclaim_dropdowns(table)
     settled: list[Transaction] = []
     waiting: list[Transaction] = []
     used: set[int] = set()
@@ -2447,12 +2636,44 @@ def _harvest_unclaim_rows() -> None:
         _lock.release()
 
 
+def _settle_missing_claims(spreadsheet, table: dict, row: GoogleSheetSetting, day) -> None:
+    """Write a claimed deposit again when its ID is not on the matching Unclaim row."""
+    if _sheet_is_locked(table["worksheet"]):
+        return
+    start_day = day.fromordinal(day.toordinal() - 2)
+    claimed = list(
+        Transaction.objects.filter(
+            txn_date__gte=start_day,
+            txn_date__lte=day,
+            status="COMPLETED",
+            type="DEPOSIT",
+            brand__group=row.group or "KABOOM77",
+            brand__is_active=True,
+            detail__icontains="claimed deposit",
+            sheet_exports__slot=row.slot,
+        ).select_related("brand").distinct()
+    )
+    missing = []
+    used: set[int] = set()
+    for item in claimed:
+        found = _unique_unclaim_row(table, item, used)
+        if found is None or not _claim_row_complete(table, found, item):
+            missing.append(item)
+            continue
+        used.add(found["row"])
+    if missing:
+        _settle_unclaim_deposits(spreadsheet, missing)
+
+
 def _harvest_one_sheet(row: GoogleSheetSetting, day) -> None:
     spreadsheet = _open_spreadsheet(normalize_google_sheet_id(row.sheet_url), row.group or "KABOOM77")
+    table = _load_unclaim_table(spreadsheet)
+    if table:
+        _settle_missing_claims(spreadsheet, table, row, day)
+        table = _load_unclaim_table(spreadsheet) or table
     day_sheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == str(day.day)), None)
     if day_sheet is None or _sheet_is_locked(day_sheet):
         return
-    table = _load_unclaim_table(spreadsheet)
     if not table:
         return
     start = int(row.deposit_start_row or DEFAULT_DEPOSIT_START)
@@ -2559,6 +2780,7 @@ def _rehome_claimed_day_rows(spreadsheet, day_sheet, table: dict, row: GoogleShe
     )
     if not claimed:
         return
+    _attach_unclaim_dropdowns(table)
     end = int(row.withdraw_start_row or DEFAULT_WITHDRAW_START) - 1
     ranges = []
     clears = []
@@ -2633,28 +2855,57 @@ def _with_claim_deposits(group: str, day, board: dict) -> dict:
 _claim_written_seen: dict[tuple[str, str], tuple[set[str], set[str]]] = {}
 
 
+def _board_column(columns: list, name: str) -> int | None:
+    wanted = name.casefold()
+    for index, header in enumerate(columns):
+        if str(header or "").strip().casefold() == wanted:
+            return index
+    return None
+
+
+def _claim_written_on_board(item: Transaction, board: dict) -> bool:
+    """A claim is written only when its ID sits on the matching BANK, CUSTOMER, and AMOUNT row."""
+    columns = board.get("columns") or []
+    id_at = _board_column(columns, "ID")
+    bank_at = _board_column(columns, "BANK")
+    customer_at = _board_column(columns, "CUSTOMER")
+    amount_at = _board_column(columns, "AMOUNT")
+    if None in (id_at, bank_at, customer_at, amount_at):
+        return False
+    identity = _claim_identity(item)
+    if identity is None:
+        return False
+    bank, _customer, amount = identity
+    for row in board.get("rows") or []:
+        if max(id_at, bank_at, customer_at, amount_at) >= len(row):
+            continue
+        if _unclaim_txn_id(row[id_at]) != item.external_id:
+            continue
+        if _bank_match_key(row[bank_at]) != bank or _amount_key(row[amount_at]) != amount:
+            continue
+        if _customers_tally(item.player_name, row[customer_at]):
+            return True
+    return False
+
+
 def _unclaim_written_ids(board: dict) -> set[str]:
     columns = board.get("columns") or []
-    try:
-        index = next(position for position, name in enumerate(columns) if name == "ID")
-    except StopIteration:
+    index = _board_column(columns, "ID")
+    if index is None:
         return set()
     found: set[str] = set()
     for row in board.get("rows") or []:
         if index >= len(row):
             continue
-        text = str(row[index]).strip()
-        if text.isdigit():
-            found.add(text)
+        txn_id = _unclaim_txn_id(row[index])
+        if txn_id:
+            found.add(txn_id)
     return found
 
 
-def _stable_written_ids(group: str, day, board: dict) -> set[str]:
-    """Keep a claimed id that was already read on UNCLAIM when one refresh misses it.
-
-    Two identical reads are trusted. A single shorter read does not remove an id.
-    """
-    fresh = _unclaim_written_ids(board)
+def _stable_written_ids(group: str, day, board: dict, items: list[Transaction]) -> set[str]:
+    """Keep a matched claim through one missed refresh. Two misses mark it processing again."""
+    fresh = {item.external_id for item in items if _claim_written_on_board(item, board)}
     key = (group, day.isoformat())
     if not board.get("ok"):
         _last, stable = _claim_written_seen.get(key, (set(), set()))
@@ -2663,14 +2914,14 @@ def _stable_written_ids(group: str, day, board: dict) -> set[str]:
     if fresh == last:
         stable = set(fresh)
     else:
-        stable = set(stable) | set(fresh) | set(last)
+        stable = set(fresh) | (set(stable) & set(last))
     _claim_written_seen[key] = (set(fresh), set(stable))
     return stable
 
 
 def _detected_claim_deposits(group: str, day, board: dict) -> dict:
-    """Claimed deposits for one date, split by whether their id is on the UNCLAIM tab."""
-    written_ids = _stable_written_ids(group, day, board)
+    """Claimed deposits for one date, split by whether their id is on the matching UNCLAIM row."""
+    written_ids_on_tab = _unclaim_written_ids(board)
     base = Transaction.objects.filter(
         txn_date=day,
         type="DEPOSIT",
@@ -2681,14 +2932,15 @@ def _detected_claim_deposits(group: str, day, board: dict) -> dict:
         item.pk: item
         for item in base.filter(detail__icontains="claimed deposit")
     }
-    if written_ids:
-        for item in base.filter(external_id__in=written_ids):
+    if written_ids_on_tab:
+        for item in base.filter(external_id__in=written_ids_on_tab):
             found.setdefault(item.pk, item)
     items = sorted(
         found.values(),
         key=lambda item: ((item.created_at or item.updated_at).timestamp() if (item.created_at or item.updated_at) else 0, item.id),
         reverse=True,
     )
+    written_ids = _stable_written_ids(group, day, board, items)
     rows = []
     written = 0
     processing = 0
