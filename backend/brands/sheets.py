@@ -427,14 +427,7 @@ def _sync_brands_for_day(day, slot: int, group: str = "KABOOM77") -> dict:
         if worksheet is not None and not _sheet_is_locked(worksheet)
         else 0
     )
-    _write_payment_methods(
-        spreadsheet,
-        day,
-        _enabled_types(row),
-        row.withdraw_start_row or DEFAULT_WITHDRAW_START,
-        row.deposit_end_row or 0,
-        row.withdraw_end_row or 0,
-    )
+    # Rows whose ID is already on the sheet keep the Bank and other fields the user edited.
     if worksheet is not None:
         _invalidate_tab_ids(worksheet)
     written, errors = _write_cashbook(
@@ -855,7 +848,9 @@ def _write_cashbook(
 
     Deposits fill empty rows from deposit_start and stop before withdraw_start.
     Withdrawals fill empty rows from withdraw_start downward. Column A and any
-    row that already has an ID are not touched.
+    row that already has an ID are not touched. A missing ID is written again
+    as a full row. Other fields on a row whose ID is already present stay as
+    the user left them.
     """
     deposit_start = int(deposit_start)
     withdraw_start = int(withdraw_start)
@@ -892,6 +887,7 @@ def _write_cashbook(
                 seen.add(item.external_id)
                 unique_items.append(item)
             # IDs already on the tab (any Status) are never written again.
+            # Bank, name, amount, status, owner, and the other cells stay as edited.
             already = [item for item in unique_items if item.external_id in existing]
             fresh = [item for item in unique_items if item.external_id not in existing]
             deposits = [item for item in fresh if item.type != "WITHDRAW"] if write_deposits else []
@@ -924,14 +920,9 @@ def _write_cashbook(
             now = time.monotonic()
             if now - getattr(worksheet, "_kaboom_maint", 0.0) > 60:
                 _clear_blank_category(worksheet, ids, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_limit)
-                _snap_bank_spacing(worksheet, deposit_choices, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_limit)
                 worksheet._kaboom_maint = now
             _copy_owner_validation(worksheet)
-            deposit_already = [item for item in already if item.type != "WITHDRAW"] if write_deposits else []
-            withdraw_already = [item for item in already if item.type == "WITHDRAW"] if write_withdrawals else []
-            _align_existing_banks(worksheet, deposit_already, deposit_choices)
-            _align_existing_banks(worksheet, withdraw_already, withdraw_choices)
-            _align_existing_owners(worksheet, deposit_already + withdraw_already, owner_choices)
+            # The ID is already on this tab, so Bank, owner, and the other cells are left alone.
             _remember(already, slot)
             written.extend(already)
             left = (len(deposits) + len(withdraws)) - len(placed)
@@ -1017,49 +1008,8 @@ def _write_payment_methods(
     deposit_end: int = 0,
     withdraw_end: int = 0,
 ) -> int:
-    """Put the payment method in Bank for completed rows that have no bank account."""
-    allowed = types if types is not None else ["DEPOSIT", "WITHDRAW"]
-    if not allowed:
-        return 0
-    items = list(
-        Transaction.objects.filter(
-            txn_date=day,
-            status="COMPLETED",
-            type__in=allowed,
-            bank_name="",
-            bank_account_name="",
-        )
-        .exclude(method="")
-        .only("external_id", "method", "txn_date")
-    )
-    if not items:
-        return 0
-    title = str(day.day)
-    worksheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == title), None)
-    if worksheet is None or _sheet_is_locked(worksheet):
-        return 0
-    positions: dict[str, int] = {}
-    for index, value in enumerate(worksheet.col_values(7), start=1):
-        key = str(value).strip()
-        if key and key not in positions:
-            positions[key] = index
-    banks = worksheet.col_values(3)
-    ranges = []
-    for item in items:
-        slot = positions.get(item.external_id)
-        if slot is None:
-            continue
-        if _row_is_held(slot, withdraw_start, "DEPOSIT" in allowed, "WITHDRAW" in allowed, deposit_end, withdraw_end):
-            continue
-        current = banks[slot - 1].strip() if slot - 1 < len(banks) else ""
-        if current:
-            continue
-        ranges.append({"range": f"C{slot}", "values": [[_match_bank(item.method.strip(), _bank_dropdown(worksheet))]]})
-    for offset in range(0, len(ranges), 200):
-        chunk = ranges[offset : offset + 200]
-        if chunk:
-            worksheet.batch_update(chunk, value_input_option="USER_ENTERED")
-    return len(ranges)
+    """Leave Bank alone once the transaction ID is already on the sheet."""
+    return 0
 
 
 def _invalidate_tab_ids(worksheet) -> None:
@@ -1272,56 +1222,8 @@ def _when(item: Transaction) -> str:
 
 
 def patch_gateway_banks() -> int:
-    """Put the payment method in column C for AtasPay and AmoPay rows. Other rows are not changed."""
-    from brands.models import is_gateway_method
-
-    if not _lock.acquire(blocking=False):
-        _gateway_patch.set()
-        return -1
-    try:
-        sheets = active_sheet_settings()
-        if not sheets:
-            return 0
-        items = [
-            item
-            for item in Transaction.objects.filter(
-                status="COMPLETED",
-                type__in=["DEPOSIT", "WITHDRAW"],
-            )
-            .exclude(method="")
-            .only("external_id", "method", "txn_date", "type")
-            if is_gateway_method(item.method)
-        ]
-        if not items:
-            return 0
-        updated = 0
-        for row in sheets:
-            spreadsheet = _open_spreadsheet(normalize_google_sheet_id(row.sheet_url), row.group or "KABOOM77")
-            tabs = {str(worksheet.title).strip(): worksheet for worksheet in _worksheets(spreadsheet)}
-            grouped: dict[str, list[Transaction]] = {}
-            for item in items:
-                grouped.setdefault(_tab_name(item), []).append(item)
-            allowed = set(_enabled_types(row))
-            grouped = {
-                title: [item for item in group if item.type in allowed]
-                for title, group in grouped.items()
-            }
-            updated += _patch_gateway_tabs(
-                tabs,
-                grouped,
-                row.withdraw_start_row or DEFAULT_WITHDRAW_START,
-                allowed,
-                row.deposit_end_row or 0,
-                row.withdraw_end_row or 0,
-            )
-        return updated
-    except Exception as exc:
-        message = _sheet_error(exc) or _exc_first_line(exc, 500)
-        if message:
-            _warn_throttled("payment-method", f"Google Sheet payment-method update failed: {message}", 120)
-        return 0
-    finally:
-        _lock.release()
+    """Leave Bank alone once the transaction ID is already on the sheet."""
+    return 0
 
 
 def _patch_gateway_tabs(tabs, grouped: dict[str, list[Transaction]], withdraw_start: int = DEFAULT_WITHDRAW_START, allowed: set[str] | None = None, deposit_end: int = 0, withdraw_end: int = 0) -> int:
@@ -1697,77 +1599,16 @@ def _exact_choices(choices: list[str]) -> dict[str, str]:
 
 
 def _snap_bank_spacing(worksheet, choices: list[str], withdraw_start: int, write_deposits: bool, write_withdrawals: bool, deposit_end: int, withdraw_end: int) -> None:
-    """Write the dropdown entry itself when a Bank cell differs only by spaces.
-
-    The Category list stores ANZ ABN SARAH ANN PARIN with a leading space. The chip
-    is selected only when the cell has that same space.
-    """
-    exact = _exact_choices(choices)
-    if not exact:
-        return
-    ranges = []
-    for index, value in enumerate(worksheet.col_values(3), start=1):
-        text = str(value)
-        target = exact.get(_spacing_key(text))
-        if not text.strip() or not target or text == target:
-            continue
-        if _row_is_held(index, withdraw_start, write_deposits, write_withdrawals, deposit_end, withdraw_end):
-            continue
-        ranges.append({"range": f"C{index}", "values": [[target]]})
-    for offset in range(0, len(ranges), 200):
-        chunk = ranges[offset : offset + 200]
-        if not chunk:
-            continue
-        try:
-            worksheet.batch_update(chunk, value_input_option="USER_ENTERED")
-        except Exception as exc:
-            message = _exc_first_line(exc, 200)
-            if _is_protected_cell_error(message):
-                _warn_throttled("bank-spacing-protected", f"Bank dropdown spacing update skipped: {message}", 300)
-            else:
-                _warn_throttled("bank-spacing", f"Bank dropdown spacing update skipped: {message}", 120)
-            return
+    """Leave Bank alone once the row is already on the sheet. The first write uses the dropdown text."""
+    return
 
 
 def _align_existing_banks(worksheet, items: list[Transaction], choices: list[str]) -> None:
-    """Fill blank Bank cells, and replace values that are not in the dropdown (such as UBAU…).
+    """Leave Bank as it is when the transaction ID is already on the sheet.
 
-    A bank already on the sheet that matches a dropdown entry, including one the user changed, stays.
+    The first write still stores the matched dropdown bank. Later user edits stay.
     """
-    if not items or not choices:
-        return
-    exact = {choice for choice in choices if choice and str(choice).strip()}
-    spaced = _exact_choices(choices)
-    banks = worksheet.col_values(3)
-    names = worksheet.col_values(4)
-    ids = worksheet.col_values(7)
-    positions: dict[str, int] = {}
-    for index, value in enumerate(ids, start=1):
-        key = str(value).strip()
-        if not key or key in positions:
-            continue
-        sheet_name = names[index - 1].strip() if index - 1 < len(names) else ""
-        positions[key] = index
-        positions[f"{key}\n{sheet_name.casefold()}"] = index
-    ranges = []
-    for item in items:
-        name = (item.player_name or "").strip()
-        row_number = positions.get(f"{item.external_id}\n{name.casefold()}") or positions.get(item.external_id)
-        if row_number is None:
-            continue
-        current = banks[row_number - 1] if row_number - 1 < len(banks) else ""
-        if current in exact:
-            continue
-        # Same dropdown bank with different spaces stays that bank. The exact list text is written.
-        same = spaced.get(_spacing_key(current)) if str(current).strip() else ""
-        matched = same or _match_bank(_sheet_bank(item), choices)
-        if not matched or matched == current:
-            continue
-        ranges.append({"range": f"C{row_number}", "values": [[matched]]})
-    for offset in range(0, len(ranges), 200):
-        chunk = ranges[offset : offset + 200]
-        if chunk:
-            worksheet.batch_update(chunk, value_input_option="USER_ENTERED")
+    return
 
 
 def _sheet_bank(item: Transaction) -> str:
@@ -1888,30 +1729,8 @@ def _clear_blank_category(
 
 
 def _align_existing_owners(worksheet, items: list[Transaction], choices: list[str]) -> None:
-    """Set Company Owner to the dropdown entry. Bank and the other columns stay as they are."""
-    if not items or not choices:
-        return
-    owners = worksheet.col_values(OWNER_COLUMN)
-    ids = worksheet.col_values(7)
-    positions: dict[str, int] = {}
-    for index, value in enumerate(ids, start=1):
-        key = str(value).strip()
-        if key and key not in positions:
-            positions[key] = index
-    ranges = []
-    for item in items:
-        row_number = positions.get(item.external_id)
-        if row_number is None:
-            continue
-        current = owners[row_number - 1].strip() if row_number - 1 < len(owners) else ""
-        matched = _match_bank(item.brand.name, choices)
-        if not matched or current == matched:
-            continue
-        ranges.append({"range": f"H{row_number}", "values": [[matched]]})
-    for offset in range(0, len(ranges), 200):
-        chunk = ranges[offset : offset + 200]
-        if chunk:
-            worksheet.batch_update(chunk, value_input_option="USER_ENTERED")
+    """Leave Company Owner as it is when the transaction ID is already on the sheet."""
+    return
 
 
 def _cashbook_cells(item: Transaction, bank_choices: list[str] | None = None, owner_choices: list[str] | None = None) -> list[str]:
@@ -1934,56 +1753,8 @@ def _cashbook_cells(item: Transaction, bank_choices: list[str] | None = None, ow
 
 
 def repair_written_columns() -> int:
-    """Correct Bank and Description on rows this app already wrote. Staff is not touched."""
-    sheets = active_sheet_settings()
-    if not sheets:
-        return 0
-    updated = 0
-    for row in sheets:
-        exported = list(
-            SheetExport.objects.filter(slot=row.slot)
-            .select_related("transaction", "transaction__brand")
-            .order_by("transaction__txn_date", "id")
-        )
-        if not exported:
-            continue
-        spreadsheet = _open_spreadsheet(normalize_google_sheet_id(row.sheet_url), row.group or "KABOOM77")
-        tabs = {str(worksheet.title).strip(): worksheet for worksheet in _worksheets(spreadsheet)}
-        grouped: dict[str, list[Transaction]] = {}
-        for mark in exported:
-            grouped.setdefault(_tab_name(mark.transaction), []).append(mark.transaction)
-        for title, items in grouped.items():
-            worksheet = tabs.get(title)
-            if worksheet is None or _sheet_is_locked(worksheet):
-                continue
-            ids = worksheet.col_values(7)
-            banks = worksheet.col_values(3)
-            positions = {}
-            for index, value in enumerate(ids, start=1):
-                key = str(value).strip()
-                if key and key not in positions:
-                    positions[key] = index
-            ranges = []
-            held_withdraw = row.withdraw_start_row or DEFAULT_WITHDRAW_START
-            for item in items:
-                row_number = positions.get(item.external_id)
-                if row_number is None:
-                    continue
-                if _row_is_held(row_number, held_withdraw, row.deposits_enabled, row.withdrawals_enabled, row.deposit_end_row or 0, row.withdraw_end_row or 0):
-                    continue
-                current = banks[row_number - 1].strip() if row_number - 1 < len(banks) else ""
-                if current:
-                    continue
-                matched = _match_bank(_sheet_bank(item), _bank_dropdown(worksheet))
-                if not matched:
-                    continue
-                ranges.append({"range": f"C{row_number}", "values": [[matched]]})
-            for offset in range(0, len(ranges), 200):
-                chunk = ranges[offset : offset + 200]
-                if chunk:
-                    worksheet.batch_update(chunk, value_input_option="USER_ENTERED")
-                    updated += len(chunk)
-    return updated
+    """Leave Bank and the other cells alone once the transaction ID is already written."""
+    return 0
 
 
 # The writing screen polls every second. Reading Google that often uses up the
