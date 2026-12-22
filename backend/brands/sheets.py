@@ -2636,8 +2636,42 @@ def _harvest_unclaim_rows() -> None:
         _lock.release()
 
 
+def _claim_deposits_for_day(group: str, day) -> list[Transaction]:
+    return list(
+        Transaction.objects.filter(
+            txn_date=day,
+            status="COMPLETED",
+            type="DEPOSIT",
+            brand__group=group,
+            brand__is_active=True,
+            detail__icontains="claimed deposit",
+        ).select_related("brand").order_by("created_at", "id")
+    )
+
+
+def _writable_unclaim_settings(group: str) -> list[GoogleSheetSetting]:
+    rows = []
+    for row in GoogleSheetSetting.objects.filter(group=group, slot__in=SHEET_SLOTS).order_by("slot"):
+        sheet_group = row.group or group
+        if row.blocked or not normalize_google_sheet_id(row.sheet_url):
+            continue
+        if not credentials_ready(sheet_group):
+            continue
+        rows.append(row)
+    return rows
+
+
+def _day_claim_values(row: GoogleSheetSetting, day_sheet) -> tuple[list, int, int] | None:
+    start = int(row.deposit_start_row or DEFAULT_DEPOSIT_START)
+    end = int(row.withdraw_start_row or DEFAULT_WITHDRAW_START) - 1
+    if end < start:
+        return None
+    values = day_sheet.get(f"B{start}:G{end}") or []
+    return values, start, end
+
+
 def _settle_missing_claims(spreadsheet, table: dict, row: GoogleSheetSetting, day) -> None:
-    """Write a claimed deposit again when its ID is not on the matching Unclaim row."""
+    """Write recent claimed deposits onto UNCLAIM when their matching row is still open."""
     if _sheet_is_locked(table["worksheet"]):
         return
     start_day = day.fromordinal(day.toordinal() - 2)
@@ -2650,8 +2684,7 @@ def _settle_missing_claims(spreadsheet, table: dict, row: GoogleSheetSetting, da
             brand__group=row.group or "KABOOM77",
             brand__is_active=True,
             detail__icontains="claimed deposit",
-            sheet_exports__slot=row.slot,
-        ).select_related("brand").distinct()
+        ).select_related("brand").order_by("created_at", "id")
     )
     missing = []
     used: set[int] = set()
@@ -2662,7 +2695,21 @@ def _settle_missing_claims(spreadsheet, table: dict, row: GoogleSheetSetting, da
             continue
         used.add(found["row"])
     if missing:
-        _settle_unclaim_deposits(spreadsheet, missing)
+        settled, _waiting = _settle_unclaim_deposits(spreadsheet, missing)
+        _remember(settled, row.slot)
+
+
+def _rehome_claim_day(spreadsheet, row: GoogleSheetSetting, day, table: dict | None) -> None:
+    if not table:
+        return
+    day_sheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == str(day.day)), None)
+    if day_sheet is None or _sheet_is_locked(day_sheet):
+        return
+    loaded = _day_claim_values(row, day_sheet)
+    if loaded is None:
+        return
+    values, start, _end = loaded
+    _rehome_claimed_day_rows(spreadsheet, day_sheet, table, row, day, values, start)
 
 
 def _harvest_one_sheet(row: GoogleSheetSetting, day) -> None:
@@ -2672,17 +2719,87 @@ def _harvest_one_sheet(row: GoogleSheetSetting, day) -> None:
         _settle_missing_claims(spreadsheet, table, row, day)
         table = _load_unclaim_table(spreadsheet) or table
     day_sheet = next((item for item in _worksheets(spreadsheet) if str(item.title).strip() == str(day.day)), None)
-    if day_sheet is None or _sheet_is_locked(day_sheet):
-        return
-    if not table:
-        return
-    start = int(row.deposit_start_row or DEFAULT_DEPOSIT_START)
-    end = int(row.withdraw_start_row or DEFAULT_WITHDRAW_START) - 1
-    if end < start:
-        return
-    values = day_sheet.get(f"B{start}:G{end}") or []
-    _append_finance_unclaims(table, values, start, str(day.day))
-    _rehome_claimed_day_rows(spreadsheet, day_sheet, table, row, day, values, start)
+    if day_sheet is not None and not _sheet_is_locked(day_sheet) and table:
+        loaded = _day_claim_values(row, day_sheet)
+        if loaded is not None:
+            values, start, _end = loaded
+            _append_finance_unclaims(table, values, start, str(day.day))
+            table = _load_unclaim_table(spreadsheet) or table
+            _rehome_claimed_day_rows(spreadsheet, day_sheet, table, row, day, values, start)
+    start_day = day.fromordinal(day.toordinal() - 2)
+    older_days = (
+        Transaction.objects.filter(
+            txn_date__gte=start_day,
+            txn_date__lt=day,
+            status="COMPLETED",
+            type="DEPOSIT",
+            brand__group=row.group or "KABOOM77",
+            brand__is_active=True,
+            detail__icontains="claimed deposit",
+        )
+        .values_list("txn_date", flat=True)
+        .distinct()
+    )
+    for claim_day in sorted(set(older_days)):
+        table = _load_unclaim_table(spreadsheet) or table
+        _rehome_claim_day(spreadsheet, row, claim_day, table)
+
+
+def sync_unclaim_claims(group: str = "KABOOM77", day=None) -> dict:
+    """Write the selected date's claimed deposits onto UNCLAIM. Day-sheet deposits stay untouched."""
+    group_name = (group or "KABOOM77").strip() or "KABOOM77"
+    chosen_day = day or sydney_today()
+    if _quota_paused():
+        raise ValueError("Google Sheets is busy. Try Sync with UNCLAIM sheet again shortly.")
+    if not _lock.acquire(timeout=60):
+        raise ValueError("The Google Sheet writer is busy. Try Sync with UNCLAIM sheet again shortly.")
+    try:
+        rows = _writable_unclaim_settings(group_name)
+        if not rows:
+            raise ValueError("No Google Sheet is saved for this group.")
+        claimed = _claim_deposits_for_day(group_name, chosen_day)
+        settled_ids: set[str] = set()
+        waiting_ids: set[str] = set()
+        sheets_done = 0
+        for row in rows:
+            spreadsheet = _open_spreadsheet(normalize_google_sheet_id(row.sheet_url), row.group or group_name)
+            table = _load_unclaim_table(spreadsheet)
+            if not table:
+                continue
+            sheets_done += 1
+            settled, waiting = _settle_unclaim_deposits(spreadsheet, claimed)
+            _remember(settled, row.slot)
+            settled_ids.update(item.external_id for item in settled)
+            waiting_ids.update(item.external_id for item in waiting)
+            table = _load_unclaim_table(spreadsheet) or table
+            _rehome_claim_day(spreadsheet, row, chosen_day, table)
+        if sheets_done == 0:
+            raise ValueError("This Google Sheet has no UNCLAIM tab.")
+        waiting_ids -= settled_ids
+        _unclaim_cache.clear()
+        written = len(settled_ids)
+        waiting = len(waiting_ids)
+        if not claimed:
+            detail = "No claimed deposits for this date."
+        elif waiting and written:
+            detail = (
+                f"Wrote {written} claimed deposit{'s' if written != 1 else ''} on the UNCLAIM sheet. "
+                f"{waiting} still waiting for one matching Unclaim row."
+            )
+        elif waiting:
+            detail = f"{waiting} claimed deposit{'s' if waiting != 1 else ''} still waiting for one matching Unclaim row."
+        else:
+            detail = f"Wrote {written} claimed deposit{'s' if written != 1 else ''} on the UNCLAIM sheet."
+        return {
+            "ok": waiting == 0,
+            "written": written,
+            "waiting": waiting,
+            "total": len(claimed),
+            "detail": detail,
+            "date": chosen_day.isoformat(),
+        }
+    finally:
+        _lock.release()
 
 
 def _append_finance_unclaims(table: dict, values: list, start: int, day_number: str) -> None:

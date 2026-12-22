@@ -25,6 +25,7 @@ from brands.sheets import (
     sheet_presence,
     sent_withdraw_rows,
     unclaim_board,
+    sync_unclaim_claims,
     _is_claimed_deposit,
     withdraw_sheet_form,
     _when,
@@ -176,6 +177,23 @@ class UnclaimSheetView(APIView):
             request.query_params.get("sheet"),
             _parse_day(request.query_params.get("date")),
         ))
+
+
+class UnclaimSheetSyncView(APIView):
+    """Write the selected date's claimed deposits onto the UNCLAIM tab."""
+
+    permission_classes = [IsAuthenticated]
+
+    def post(self, request):
+        day = _parse_day(request.data.get("date"))
+        try:
+            result = sync_unclaim_claims(_chosen_group(request, True), day)
+        except ValueError as exc:
+            return Response({"detail": str(exc)}, status=400)
+        except Exception as exc:
+            message = str(exc).splitlines()[0][:500] or "The UNCLAIM sheet could not be updated."
+            return Response({"detail": message}, status=502)
+        return Response(result)
 
 
 class SheetPipelineView(APIView):

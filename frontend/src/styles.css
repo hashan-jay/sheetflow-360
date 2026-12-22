@@ -1788,6 +1788,46 @@ td.bank-name, td.bank-account, td.payment-method { font-weight: 700; color: #0f2
   z-index: 5;
 }
 
+.claim-head-actions {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.claim-sync {
+  border: 0;
+  border-radius: 12px;
+  background: #115e59;
+  color: #fff;
+  font-weight: 700;
+  padding: 10px 14px;
+  white-space: nowrap;
+}
+
+.claim-sync:disabled {
+  opacity: 0.7;
+  cursor: wait;
+}
+
+.claim-sync-note {
+  margin: 0;
+  padding: 10px 18px 0;
+  color: #115e59;
+  font-weight: 700;
+}
+
+@media (max-width: 720px) {
+  .claim-deposits .unclaim-head {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .claim-head-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 .claim-counts {
   display: flex;
   gap: 12px;

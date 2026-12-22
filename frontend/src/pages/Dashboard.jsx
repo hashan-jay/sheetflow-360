@@ -693,6 +693,13 @@ function UnclaimSheet({ group }) {
   const [claimDate, setClaimDate] = useState(today);
   const [board, setBoard] = useState(null);
   const [error, setError] = useState("");
+  const [syncing, setSyncing] = useState(false);
+  const [syncNote, setSyncNote] = useState("");
+
+  async function loadBoard() {
+    const params = new URLSearchParams({ group, date: claimDate });
+    return api(`/api/unclaim-sheet/?${params.toString()}`);
+  }
 
   useEffect(() => {
     let cancel = false;
@@ -700,8 +707,7 @@ function UnclaimSheet({ group }) {
 
     async function load() {
       try {
-        const params = new URLSearchParams({ group, date: claimDate });
-        const body = await api(`/api/unclaim-sheet/?${params.toString()}`);
+        const body = await loadBoard();
         if (cancel) return;
         setBoard(body);
         setError("");
@@ -718,6 +724,25 @@ function UnclaimSheet({ group }) {
     };
   }, [group, claimDate]);
 
+  async function syncUnclaim() {
+    setSyncing(true);
+    setSyncNote("");
+    try {
+      const result = await api("/api/unclaim-sheet/sync/", {
+        method: "POST",
+        body: { group, date: claimDate },
+      });
+      const body = await loadBoard();
+      setBoard(body);
+      setError("");
+      setSyncNote(result.detail || "UNCLAIM sheet updated.");
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setSyncing(false);
+    }
+  }
+
   const columns = board?.columns || [];
   const rows = board?.rows || [];
   const claims = board?.claims || { processing: 0, written: 0, total: 0, rows: [] };
@@ -732,8 +757,20 @@ function UnclaimSheet({ group }) {
           <h3>Claim deposits</h3>
           <p>Detected CLAIMED DEPOSIT transactions · {claimDate}</p>
         </div>
-        <DateField value={claimDate} onChange={setClaimDate} />
+        <div className="claim-head-actions">
+          <button
+            type="button"
+            className="claim-sync"
+            onClick={syncUnclaim}
+            disabled={syncing}
+            aria-busy={syncing}
+          >
+            {syncing ? "Syncing…" : "Sync with UNCLAIM sheet"}
+          </button>
+          <DateField value={claimDate} onChange={setClaimDate} />
+        </div>
       </div>
+      {syncNote && <p className="claim-sync-note">{syncNote}</p>}
       <div className="claim-counts" aria-label="Claim deposit progress">
         <div>
           <span>Processing</span>
