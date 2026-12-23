@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 
 const COLUMNS = [
@@ -1584,10 +1584,6 @@ const BankLedger = memo(function BankLedger({ date, group, brand, revision }) {
   const [opened, setOpened] = useState(null);
   const request = useRef(0);
   const skipSave = useRef(false);
-  const tableHead = useRef(null);
-  const tableScroll = useRef(null);
-  const totalScroll = useRef(null);
-  const [columnWidths, setColumnWidths] = useState([]);
   const [statusFilter, setStatusFilter] = useState("All");
   const [bankQuery, setBankQuery] = useState("");
   const [activeOnly, setActiveOnly] = useState(false);
@@ -1611,24 +1607,6 @@ const BankLedger = memo(function BankLedger({ date, group, brand, revision }) {
     return activeOnly ? active : [...active, ...inactive];
   }, [visibleRows, activeOnly]);
   const totals = useMemo(() => ledgerTotals(orderedRows), [orderedRows]);
-
-  useLayoutEffect(() => {
-    const head = tableHead.current;
-    if (!head) return;
-    const measure = () => {
-      setColumnWidths([...head.children].map((cell) => cell.getBoundingClientRect().width));
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(head);
-    return () => observer.disconnect();
-  }, [rows]);
-
-  function syncTotalScroll() {
-    if (tableScroll.current && totalScroll.current) {
-      totalScroll.current.scrollLeft = tableScroll.current.scrollLeft;
-    }
-  }
 
   useEffect(() => {
     const id = ++request.current;
@@ -1742,10 +1720,10 @@ const BankLedger = memo(function BankLedger({ date, group, brand, revision }) {
         </div>
       </div>
       {error && <p className="form-error">{error}</p>}
-      <div className="ledger-wrap" ref={tableScroll} onScroll={syncTotalScroll}>
+      <div className="ledger-wrap">
         <table className="ledger-table">
           <thead>
-            <tr ref={tableHead}>
+            <tr>
               <th className="ledger-activity-head">Bank Active/Inactive</th>
               <th>BANK NAME</th>
               <th>BANK ACCOUNT NAME</th>
@@ -1841,20 +1819,8 @@ const BankLedger = memo(function BankLedger({ date, group, brand, revision }) {
               );
             })}
           </tbody>
-        </table>
-      </div>
-      {orderedRows.length > 0 && (
-        <div className="ledger-total-wrap" ref={totalScroll}>
-          <table
-            className="ledger-table ledger-total-table"
-            style={{ width: columnWidths.reduce((sum, width) => sum + width, 0) || undefined }}
-          >
-            <colgroup>
-              {columnWidths.map((width, index) => (
-                <col key={index} style={{ width }} />
-              ))}
-            </colgroup>
-            <tbody>
+          {orderedRows.length > 0 && (
+            <tfoot>
               <tr className="ledger-total">
                 <td
                   className="ledger-total-label"
@@ -1880,10 +1846,10 @@ const BankLedger = memo(function BankLedger({ date, group, brand, revision }) {
                 <td className="ledger-later">{money(totals.cash_in)}</td>
                 <td className="ledger-later">{money(totals.cash_out)}</td>
               </tr>
-            </tbody>
-          </table>
-        </div>
-      )}
+            </tfoot>
+          )}
+        </table>
+      </div>
       {opened && (
         <BankDayDialog
           key={`${opened.bank_name}\u0000${opened.account_name}`}

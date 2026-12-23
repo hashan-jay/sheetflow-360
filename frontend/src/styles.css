@@ -3205,7 +3205,7 @@ body.modal-open {
 .ledger .form-error { margin: 0 14px 8px; }
 
 .ledger-wrap {
-  max-height: 440px;
+  max-height: 478px;
   overflow: auto;
   border-top: 1px solid #c5ced8;
 }
@@ -3276,19 +3276,15 @@ body.modal-open {
 .ledger-status.is-active { background: #b6d7a8; }
 .ledger-status.is-inactive { background: #f6b26b; }
 
-.ledger-total-wrap {
-  overflow: hidden;
-  border-top: 2px solid #0f2744;
-  background: #fff;
-}
-
-.ledger-total-table {
-  table-layout: fixed;
-  min-width: 0;
+.ledger-table tfoot {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
 }
 
 .ledger-table tr.ledger-total td {
   font-weight: 800;
+  border-top: 2px solid #0f2744;
 }
 
 .ledger-table tr.ledger-total .ledger-total-label,
