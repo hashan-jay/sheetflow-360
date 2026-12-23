@@ -1,28 +1,54 @@
-$ctl = "C:\Program Files\PostgreSQL\19\bin\pg_ctl.exe"
-$data = "C:\Program Files\PostgreSQL\19\data"
-$log = "C:\Program Files\PostgreSQL\19\postgres.log"
-$serviceName = "postgresql-x64-19"
+$ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "scripts\sheetflow-runtime.ps1")
 
-$service = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
-if ($service) {
-    if ($service.Status -eq "Running") {
-        Write-Host "PostgreSQL is already running."
-        exit 0
-    }
-    Start-Service -Name $serviceName
-    Write-Host "PostgreSQL service started."
+if (Test-SheetflowPort -Port 5432) {
+    Write-Host "PostgreSQL is already running."
     exit 0
 }
 
-if (-not (Test-Path $ctl)) {
-    Write-Host "PostgreSQL was not found at $ctl"
+$service = Get-Service -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like "postgresql*" } |
+    Select-Object -First 1
+
+if ($service) {
+    if ($service.Status -ne "Running") {
+        Start-Service -Name $service.Name
+    }
+    $deadline = (Get-Date).AddSeconds(20)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-SheetflowPort -Port 5432) {
+            Write-Host "PostgreSQL is running."
+            exit 0
+        }
+        Start-Sleep -Milliseconds 400
+    }
+    Write-Host "PostgreSQL service started, but port 5432 is not listening yet."
     exit 1
 }
 
-& $ctl -D $data status
+$ctl = Find-SheetflowPostgresCtl
+$data = Find-SheetflowPostgresData -CtlPath $ctl
+if (-not $ctl -or -not $data) {
+    Write-Host "PostgreSQL was not found. Install PostgreSQL, then run this script again."
+    exit 1
+}
+
+$log = Join-Path (Split-Path -Parent $data) "postgres.log"
+& $ctl -D $data status | Out-Null
 if ($LASTEXITCODE -eq 0) {
     Write-Host "PostgreSQL is already running."
     exit 0
 }
+
 & $ctl -D $data -l $log start
-Write-Host "PostgreSQL was started."
+$deadline = (Get-Date).AddSeconds(20)
+while ((Get-Date) -lt $deadline) {
+    if (Test-SheetflowPort -Port 5432) {
+        Write-Host "PostgreSQL was started."
+        exit 0
+    }
+    Start-Sleep -Milliseconds 400
+}
+
+Write-Host "PostgreSQL did not start. Check $log"
+exit 1

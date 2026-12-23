@@ -45,33 +45,28 @@ Most endpoints need a token from `POST /api/auth/login/`. In Scalar, set the Aut
 
 With the Vite frontend running, the same paths are also reachable through the proxy, for example `http://127.0.0.1:5177/api/docs/`.
 
-## Run this system
+## Clone and run on a new PC
 
-PostgreSQL and Redis must already be running.
-
-```powershell
-.\start-postgres.ps1
-.\start-redis.ps1
-```
-
-Backend, from `backend`:
+Install Git, Python 3, Node.js, PostgreSQL, and Redis first. Then clone the repository and install the project dependencies:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe manage.py migrate
-.\.venv\Scripts\python.exe manage.py bootstrap
-.\.venv\Scripts\python.exe manage.py runserver 127.0.0.1:8021
+git clone https://github.com/hashan-jay/sheetflow-360.git
+cd sheetflow-360
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-Frontend, from `frontend`, in a second terminal:
+`setup.ps1` creates `backend\.venv`, installs the Python and frontend packages, creates `backend\.env` from `backend\.env.example` when that file is missing, creates the `finance_sheet` database when it is missing, and applies migrations. It leaves an existing `backend\.env` file unchanged. After setup, set `POSTGRES_PASSWORD` and the brand keys in `backend\.env` if this PC needs different values.
+
+Start the four services from the project folder, each in its own terminal:
 
 ```powershell
-npm install
-npm run dev
+powershell -ExecutionPolicy Bypass -File .\start-postgres.ps1
+powershell -ExecutionPolicy Bypass -File .\start-redis.ps1
+powershell -ExecutionPolicy Bypass -File .\start-backend.ps1
+powershell -ExecutionPolicy Bypass -File .\start-frontend.ps1
 ```
 
-Open `http://127.0.0.1:5177`. Sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD` from `backend/.env`.
+If a service is already running, its start script reports that and exits without restarting it. Open `http://127.0.0.1:5177`. Sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD` from `backend/.env`.
 
 | Service | Address |
 | --- | --- |
@@ -81,7 +76,7 @@ Open `http://127.0.0.1:5177`. Sign in with `ADMIN_USERNAME` and `ADMIN_PASSWORD`
 | PostgreSQL | `127.0.0.1:5432`, database `finance_sheet` |
 | Redis | `127.0.0.1:6379`, database `2` |
 
-Vite proxies `/api` to `127.0.0.1:8021`. `migrate` and `bootstrap` have already been applied for `finance_sheet` on this machine. Run them again only after a model change or on a new machine.
+Vite proxies `/api` to `127.0.0.1:8021`. On a machine that is already set up, run the four start scripts again after a reboot.
 
 ## How to use it
 

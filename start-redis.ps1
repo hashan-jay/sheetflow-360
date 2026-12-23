@@ -1,29 +1,49 @@
-$server = "D:\Redis\redis-server.exe"
-$conf = "D:\Redis\redis.windows-service.conf"
-if (-not (Test-Path $server)) {
-    Write-Host "Redis server was not found at $server"
-    exit 1
-}
-$listening = Get-NetTCPConnection -LocalPort 6379 -State Listen -ErrorAction SilentlyContinue
-if ($listening) {
+$ErrorActionPreference = "Stop"
+. (Join-Path $PSScriptRoot "scripts\sheetflow-runtime.ps1")
+
+if (Test-SheetflowPort -Port 6379) {
     Write-Host "Redis is already running."
     exit 0
 }
-$service = Get-Service -Name "Redis" -ErrorAction SilentlyContinue
-if ($service) {
-    if ($service.Status -ne "Running") {
-        Start-Service -Name "Redis"
+
+$service = Get-Service -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -like "redis*" -or $_.DisplayName -like "redis*" } |
+    Select-Object -First 1
+
+if ($service -and $service.Status -ne "Running") {
+    Start-Service -Name $service.Name
+    $deadline = (Get-Date).AddSeconds(15)
+    while ((Get-Date) -lt $deadline) {
+        if (Test-SheetflowPort -Port 6379) {
+            Write-Host "Redis is running."
+            exit 0
+        }
+        Start-Sleep -Milliseconds 400
     }
+}
+
+$server = Find-SheetflowRedisServer
+if (-not $server) {
+    Write-Host "Redis was not found. Install Redis, then run this script again."
+    exit 1
+}
+
+$conf = Find-SheetflowRedisConf -ServerPath $server
+$workDir = Split-Path -Parent $server
+if ($conf) {
+    Start-Process -FilePath $server -ArgumentList "`"$conf`"" -WorkingDirectory $workDir -WindowStyle Hidden
 } else {
-    & $server --service-install $conf --service-name Redis
-    & $server --service-start --service-name Redis
+    Start-Process -FilePath $server -WorkingDirectory $workDir -WindowStyle Hidden
 }
-Start-Sleep -Seconds 1
-$listening = Get-NetTCPConnection -LocalPort 6379 -State Listen -ErrorAction SilentlyContinue
-if ($listening) {
-    Write-Host "Redis is running."
-    exit 0
+
+$deadline = (Get-Date).AddSeconds(15)
+while ((Get-Date) -lt $deadline) {
+    if (Test-SheetflowPort -Port 6379) {
+        Write-Host "Redis was started."
+        exit 0
+    }
+    Start-Sleep -Milliseconds 400
 }
-Start-Process -FilePath $server -ArgumentList $conf -WorkingDirectory "D:\Redis" -WindowStyle Hidden
-Start-Sleep -Seconds 1
-Write-Host "Redis was started."
+
+Write-Host "Redis did not start on port 6379."
+exit 1
