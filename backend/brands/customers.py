@@ -207,7 +207,7 @@ def _loop() -> None:
     while True:
         busy = False
         try:
-            brands = list(Brand.objects.filter(is_active=True).exclude(token="").exclude(merchant_id=""))
+            brands = list(Brand.objects.filter(is_active=True).exclude(token=""))
             close_old_connections()
             if brands:
                 def step(brand: Brand) -> bool:
@@ -264,7 +264,7 @@ def _sync_one(brand: Brand) -> bool:
 
 
 def _fetch_page(brand: Brand, page: int) -> tuple[list[dict], int, str]:
-    if page < 0 or not brand.token or not brand.merchant_id:
+    if page < 0 or not brand.token:
         return [], 0, ""
     url = brand.domain.rstrip("/") + "/api/v1/index.php"
     form = {
@@ -502,7 +502,7 @@ def _player_completed_total(brand: Brand, user_id: str, kind: str) -> tuple[Deci
     The brand API returns totalAmount and totalCount for the userId filter.
     One request is the full lifetime; rejected rows are left out by status.
     """
-    if not user_id or not brand.token or not brand.merchant_id:
+    if not user_id or not brand.token:
         return None
     url = brand.domain.rstrip("/") + "/api/v1/index.php"
     try:
@@ -628,7 +628,7 @@ def _customer_row(item: Customer) -> dict:
 
 
 def _scoped_brands(brand_name: str, group_name: str = "KABOOM77") -> tuple[list[Brand], bool]:
-    qs = Brand.objects.filter(is_active=True, group=group_name).exclude(token="").exclude(merchant_id="").order_by("sort_order", "name")
+    qs = Brand.objects.filter(is_active=True, group=group_name).exclude(token="").order_by("sort_order", "name")
     name = (brand_name or "All").strip() or "All"
     if name == "All":
         return list(qs), False
