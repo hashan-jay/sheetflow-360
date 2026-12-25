@@ -3464,10 +3464,20 @@ body.modal-open {
   }
 }
 
+html:has(.login-stage),
+body:has(.login-stage),
+#root:has(.login-stage) {
+  min-height: 100%;
+  min-height: 100dvh;
+  background: #061018;
+}
+
 .login-stage {
   position: relative;
   isolation: isolate;
+  width: 100%;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -3831,6 +3841,62 @@ body.modal-open {
   .login-telemetry { padding: 0 4px 4px; }
   .login-clock { font-size: 26px; }
   .login-log { display: none; }
+}
+
+@media (min-width: 1024px) {
+  html:has(.login-stage) {
+    zoom: 1;
+  }
+
+  .login-stage {
+    padding: clamp(24px, 5vh, 56px) clamp(24px, 4vw, 72px);
+  }
+
+  .login-frame {
+    width: min(960px, calc(100vw - 64px));
+    grid-template-columns: minmax(220px, 0.42fr) minmax(320px, 1fr);
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1280px) {
+  .login-frame {
+    width: min(900px, calc(100vw - 40px));
+    gap: 16px;
+  }
+
+  .login-card {
+    padding: 24px;
+  }
+}
+
+@media (min-width: 1024px) and (max-height: 800px) {
+  .login-stage {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+
+  .login-telemetry {
+    gap: 12px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .login-clock { font-size: 28px; }
+
+  .login-card {
+    gap: 12px;
+    padding: 20px 22px;
+  }
+
+  .login-card h1 { font-size: 26px; }
+
+  .login-card input { padding-top: 11px; padding-bottom: 11px; }
+}
+
+@media (min-width: 1600px) {
+  .login-frame {
+    width: min(1040px, 58vw);
+  }
 }
 
 .customers-page { gap: 18px; }
@@ -4667,6 +4733,12 @@ button.stats-net.selected {
       transform-origin: top left;
       width: calc(100% / 0.75);
       min-height: calc(100vh / 0.75);
+    }
+
+    #root:has(.login-stage) {
+      transform: none;
+      width: 100%;
+      min-height: 100dvh;
     }
   }
 }
