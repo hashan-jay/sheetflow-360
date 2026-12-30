@@ -2790,6 +2790,13 @@ body.modal-open {
   letter-spacing: -0.03em;
 }
 
+.pipeline-load-error {
+  margin: 0;
+  color: #b42318;
+  font-size: 12px;
+  font-weight: 700;
+}
+
 .pipeline-type {
   display: flex;
   align-items: center;

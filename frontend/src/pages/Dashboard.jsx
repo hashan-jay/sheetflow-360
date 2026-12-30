@@ -467,7 +467,7 @@ export default function Dashboard({ group = "KABOOM77" }) {
       </div>
     </div>
     </section>
-    <SheetPipeline date={date} live={live} revision={data?.revision || ""} group={group} />
+    <SheetPipeline date={date} live={live} group={group} />
     <BankLedger date={date} group={group} brand={brand} revision={data?.revision || ""} />
     <div className="workspace">
       <section className="main" ref={tableRef}>
@@ -1373,54 +1373,89 @@ function SentWithdrawDialog({ date, group, sheetSlot, onClose }) {
   );
 }
 
-function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
+function rememberFresh(seen, rows, primed) {
+  const now = Date.now();
+  const ids = (rows || []).map((row) => String(row.id));
+  if (!primed) {
+    for (const id of ids) seen.set(id, 0);
+  }
+  for (const id of ids) {
+    if (!seen.has(id)) seen.set(id, now);
+  }
+  for (const [id, at] of seen) {
+    if (now - at > 25000) seen.delete(id);
+  }
+  return new Set([...seen.entries()].filter(([, at]) => now - at <= 20000).map(([id]) => id));
+}
+
+function SheetPipeline({ date, live, group = "KABOOM77" }) {
   const [board, setBoard] = useState(null);
   const [kind, setKind] = useState("ALL");
   const [sheetSlot, setSheetSlot] = useState("");
   const [sheetBanks, setSheetBanks] = useState([]);
+  const [freshReceived, setFreshReceived] = useState(() => new Set());
+  const [freshPending, setFreshPending] = useState(() => new Set());
   const [freshWritten, setFreshWritten] = useState(() => new Set());
   const [splitRow, setSplitRow] = useState(null);
   const [sentOpen, setSentOpen] = useState(false);
   const [acted, setActed] = useState(0);
+  const [loadError, setLoadError] = useState("");
+  const seenReceived = useRef(new Map());
+  const seenPending = useRef(new Map());
   const seenWritten = useRef(new Map());
   const primed = useRef(false);
+  const loading = useRef(false);
+  const requestId = useRef(0);
+
+  useEffect(() => {
+    primed.current = false;
+    seenReceived.current = new Map();
+    seenPending.current = new Map();
+    seenWritten.current = new Map();
+    setFreshReceived(new Set());
+    setFreshPending(new Set());
+    setFreshWritten(new Set());
+  }, [date, kind, group, sheetSlot]);
 
   useEffect(() => {
     let cancel = false;
+    let timer = 0;
+
     function load() {
+      if (loading.current) return;
+      const id = ++requestId.current;
+      loading.current = true;
       const params = new URLSearchParams({ date, type: kind, group });
       if (sheetSlot) params.set("sheet", sheetSlot);
       api(`/api/sheet-pipeline/?${params.toString()}`)
         .then((body) => {
-          if (cancel) return;
-          const now = Date.now();
-          const ids = (body?.written?.rows || []).map((row) => String(row.id));
-          if (!primed.current) {
-            for (const id of ids) seenWritten.current.set(id, 0);
-            primed.current = true;
-          }
-          for (const id of ids) {
-            if (!seenWritten.current.has(id)) seenWritten.current.set(id, now);
-          }
-          for (const [id, at] of seenWritten.current) {
-            if (now - at > 25000) seenWritten.current.delete(id);
-          }
-          setFreshWritten(new Set(
-            [...seenWritten.current.entries()].filter(([, at]) => now - at <= 20000).map(([id]) => id),
-          ));
+          if (cancel || id !== requestId.current) return;
+          const ready = primed.current;
+          setFreshReceived(rememberFresh(seenReceived.current, body?.received?.rows, ready));
+          setFreshPending(rememberFresh(seenPending.current, body?.pending?.rows, ready));
+          setFreshWritten(rememberFresh(seenWritten.current, body?.written?.rows, ready));
+          primed.current = true;
           setBoard(body);
+          setLoadError("");
           if (!sheetSlot && body?.sheet) setSheetSlot(String(body.sheet));
         })
-        .catch(() => {});
+        .catch((err) => {
+          if (!cancel && id === requestId.current) setLoadError(err.message);
+        })
+        .finally(() => {
+          if (id === requestId.current) loading.current = false;
+        });
     }
+
     load();
-    if (!live) return () => { cancel = true; };
-    const timer = window.setInterval(load, 1000);
+    if (live) timer = window.setInterval(load, 1000);
     return () => {
       cancel = true;
+      requestId.current += 1;
+      loading.current = false;
       window.clearInterval(timer);
     };
-  }, [date, live, revision, kind, group, acted, sheetSlot]);
+  }, [date, live, kind, group, acted, sheetSlot]);
 
   useEffect(() => {
     if (!sheetSlot) return undefined;
@@ -1435,7 +1470,10 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
   const received = board?.received || { got: 0, total: 0, rows: [] };
   const pending = board?.pending || { got: 0, total: 0, rows: [] };
   const written = board?.written || { got: 0, total: 0, rows: [] };
-  const sheetLine = (board?.sheets || []).join(", ") || "No open Google Sheet";
+  const sheetLine = board == null
+    ? "Loading the Google Sheet…"
+    : ((board.sheets || []).join(", ") || "No open Google Sheet");
+  const waitingForBoard = board == null;
 
   return (
     <section className="pipeline" aria-label="Sheet writing progress">
@@ -1449,6 +1487,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
             ))}
           </select>
         </label>
+        {loadError && <p className="pipeline-load-error">{loadError}</p>}
         <div className="pipeline-type" role="group" aria-label="Transaction type">
           {[
             ["ALL", "ALL"],
@@ -1476,7 +1515,8 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         detail="received by the API"
         rows={received.rows}
         mark="unwritten"
-        empty={kind === "CLAIMED" ? "No claimed deposits received for this date." : "No transactions received for this date."}
+        freshIds={freshReceived}
+        empty={waitingForBoard ? "Loading live transactions…" : kind === "CLAIMED" ? "No claimed deposits received for this date." : "No transactions received for this date."}
         showClaimedLabel={kind === "CLAIMED"}
       />
       <PipelineColumn
@@ -1488,7 +1528,8 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         note={sheetLine}
         rows={pending.rows}
         mark="waiting"
-        empty={kind === "CLAIMED" ? "No claimed deposits are waiting to be written." : "No transactions are waiting to be written."}
+        freshIds={freshPending}
+        empty={waitingForBoard ? "Loading live transactions…" : kind === "CLAIMED" ? "No claimed deposits are waiting to be written." : "No transactions are waiting to be written."}
         onSplit={setSplitRow}
         showClaimedLabel={kind === "CLAIMED"}
       />
@@ -1502,7 +1543,7 @@ function SheetPipeline({ date, live, revision, group = "KABOOM77" }) {
         rows={written.rows}
         mark="fresh"
         freshIds={freshWritten}
-        empty={kind === "CLAIMED" ? "No claimed deposits have been written for this date." : "No transactions have been written for this date."}
+        empty={waitingForBoard ? "Loading live transactions…" : kind === "CLAIMED" ? "No claimed deposits have been written for this date." : "No transactions have been written for this date."}
         onViewSent={kind === "CLAIMED" ? undefined : () => setSentOpen(true)}
         showClaimedLabel={kind === "CLAIMED"}
       />
@@ -1548,10 +1589,10 @@ function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, ma
             <li
               key={`${title}-${row.brand}-${row.id}`}
               className={
-                mark === "waiting" || (mark === "unwritten" && row.unwritten)
-                  ? "is-waiting"
-                  : mark === "fresh" && freshIds?.has(String(row.id))
-                    ? "is-fresh"
+                freshIds?.has(String(row.id))
+                  ? "is-fresh"
+                  : mark === "waiting" || (mark === "unwritten" && row.unwritten)
+                    ? "is-waiting"
                     : ""
               }
             >

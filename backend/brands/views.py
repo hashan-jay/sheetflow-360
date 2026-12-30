@@ -224,7 +224,11 @@ class SheetPipelineView(APIView):
         if selected is not None:
             from brands.sheets import request_export
             request_export()
-        presence = sheet_presence(selected, day, fresh=True) if selected is not None else {"ok": False, "deposits": set(), "withdraws": set()}
+        presence = (
+            sheet_presence(selected, day, fresh=True, block=False)
+            if selected is not None
+            else {"ok": False, "deposits": set(), "withdraws": set()}
+        )
         for item in received:
             if item.type == "WITHDRAW" and item.status == "COMPLETED":
                 targets = [row for row in sheets]
@@ -284,7 +288,7 @@ class SheetPipelineView(APIView):
             ]
         target_count = len(pending) + len(written)
         received_total = len(latest) + target_count if kind == "CLAIMED" else stored.count()
-        return Response({
+        return _live_response({
             "date": day.isoformat(),
             "sheets": [row.sheet_name or f"Google Sheet {row.slot}" for row in sheets],
             "sheet_choices": [

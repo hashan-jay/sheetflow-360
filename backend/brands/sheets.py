@@ -1761,22 +1761,32 @@ def repair_written_columns() -> int:
 # read limit, and the writer then has to wait. Reuse the last read for a few seconds.
 _PRESENCE_REFRESH_SECONDS = 5
 _sheet_presence_cache: dict[tuple, tuple[float, dict]] = {}
+_presence_refresh_lock = threading.Lock()
+_presence_refreshing: set[tuple] = set()
 
 
-def sheet_presence(sheet: GoogleSheetSetting, day, fresh: bool = False) -> dict:
+def sheet_presence(sheet: GoogleSheetSetting, day, fresh: bool = False, block: bool = True) -> dict:
     """Transaction IDs actually present on one sheet tab, split by section.
 
     A fresh request still reuses a read from the last few seconds. Rows just
     written are added to that copy, so the screen moves them without another read.
+    The live screen passes block=False so a Google read never holds the dashboard.
     """
     key = (sheet.pk, day.isoformat())
     now = time.monotonic()
     cached = _sheet_presence_cache.get(key)
+    ttl = 3 if not fresh else _PRESENCE_REFRESH_SECONDS
     if cached:
         age = now - cached[0]
-        if age < (3 if not fresh else _PRESENCE_REFRESH_SECONDS) or _quota_paused():
+        if age < ttl or _quota_paused():
+            return cached[1]
+        if not block:
+            _schedule_presence_refresh(sheet, day)
             return cached[1]
     elif _quota_paused():
+        return {"ok": False, "deposits": set(), "withdraws": set()}
+    elif not block:
+        _schedule_presence_refresh(sheet, day)
         return {"ok": False, "deposits": set(), "withdraws": set()}
     try:
         result = _read_sheet_presence(sheet, day)
@@ -1786,8 +1796,45 @@ def sheet_presence(sheet: GoogleSheetSetting, day, fresh: bool = False) -> dict:
         if cached:
             return cached[1]
         return {"ok": False, "deposits": set(), "withdraws": set()}
-    _sheet_presence_cache[key] = (now, result)
+    _sheet_presence_cache[key] = (time.monotonic(), result)
     return result
+
+
+def _schedule_presence_refresh(sheet: GoogleSheetSetting, day) -> None:
+    """Read the day tab in the background so the live screen can keep polling."""
+    if _quota_paused():
+        return
+    key = (sheet.pk, day.isoformat())
+    with _presence_refresh_lock:
+        if key in _presence_refreshing:
+            return
+        _presence_refreshing.add(key)
+    thread = threading.Thread(
+        target=_refresh_sheet_presence,
+        args=(sheet.pk, day.isoformat()),
+        name="sheet-presence",
+        daemon=True,
+    )
+    thread.start()
+
+
+def _refresh_sheet_presence(sheet_pk: int, day_text: str) -> None:
+    from datetime import date
+
+    key = (sheet_pk, day_text)
+    try:
+        close_old_connections()
+        sheet = GoogleSheetSetting.objects.filter(pk=sheet_pk).first()
+        if sheet is None or _quota_paused():
+            return
+        result = _read_sheet_presence(sheet, date.fromisoformat(day_text))
+        _sheet_presence_cache[key] = (time.monotonic(), result)
+    except Exception:
+        pass
+    finally:
+        close_old_connections()
+        with _presence_refresh_lock:
+            _presence_refreshing.discard(key)
 
 
 def _note_on_sheet(sheet: GoogleSheetSetting, items: list[Transaction]) -> None:
