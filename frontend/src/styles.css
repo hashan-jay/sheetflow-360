@@ -5851,3 +5851,119 @@ button.stats-net.selected {
     flex-basis: auto;
   }
 }
+
+/* Transactions surface. Visual refresh only; search, filters, sorting, and row open stay the same. */
+.workspace .main {
+  padding: 14px;
+  border: 1px solid rgba(197, 224, 204, 0.9);
+  border-radius: 24px;
+  background:
+    radial-gradient(420px 160px at 0% 0%, rgba(14, 124, 102, 0.08), transparent 70%),
+    linear-gradient(180deg, #f7fbf8 0%, #f3f7f5 100%);
+  box-shadow: 0 18px 40px rgba(23, 32, 51, 0.05);
+}
+
+.workspace .main .toolbar {
+  margin: 0 0 12px;
+  padding: 2px 4px 4px;
+  align-items: flex-end;
+}
+
+.workspace .toolbar h2 {
+  color: #122033;
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.workspace .filters label {
+  color: #4b5d73;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.workspace .filters input,
+.workspace .filters select {
+  min-height: 40px;
+  border: 1px solid rgba(18, 32, 51, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.92);
+  color: #122033;
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: 0 8px 18px rgba(18, 32, 51, 0.04);
+}
+
+.workspace .filters label.txn-search input {
+  width: 240px;
+}
+
+.workspace .txn-window {
+  border: 1px solid rgba(18, 32, 51, 0.06);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 14px 30px rgba(18, 32, 51, 0.05);
+}
+
+.workspace .txn-window th {
+  background: #122033;
+  color: #f4fffb;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.workspace .txn-window tbody tr.txn-row td {
+  height: 36px;
+  border-bottom-color: rgba(18, 32, 51, 0.05);
+  color: #1f3348;
+}
+
+.workspace .txn-window tr.txn-row:hover td {
+  background: #f4f8f6;
+}
+
+.workspace .txn-window tr.deposit td.txn-col-type { color: #0e7c66; font-weight: 700; }
+.workspace .txn-window tr.withdraw td.txn-col-type { color: #be123c; font-weight: 700; }
+.workspace .txn-window tr.bonus td.txn-col-type { color: #1d4ed8; font-weight: 700; }
+.workspace .txn-window tr.forfeited td.txn-col-type { color: #7c3aed; font-weight: 700; }
+.workspace .txn-window tr.pending td.txn-col-status { color: #a16207; font-weight: 700; }
+.workspace .txn-window tr.rejected td.txn-col-status { color: #6b7280; font-weight: 700; }
+
+.workspace .txn-window tr.pending td {
+  background: #fffbeb;
+}
+
+.workspace .txn-window tr.txn-row.pending:hover td {
+  background: #fef3c7;
+}
+
+.workspace .txn-window tr.claimed-deposit td {
+  background: #fdba74;
+}
+
+.workspace .txn-window tr.txn-row.claimed-deposit:hover td {
+  background: #fb923c;
+}
+
+.workspace .txn-window .empty {
+  color: #5b7166;
+}
+
+@media (max-width: 1023px) {
+  .workspace .main {
+    padding: 12px;
+    border-radius: 18px;
+  }
+
+  .workspace .main .toolbar {
+    align-items: stretch;
+  }
+
+  .workspace .filters label.txn-search input {
+    width: 100%;
+  }
+}
