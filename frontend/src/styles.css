@@ -5681,3 +5681,173 @@ button.stats-net.selected {
     gap: 2px;
   }
 }
+
+/* Bank balances surface. Visual refresh only; filters, totals, and row actions stay the same. */
+.ledger {
+  margin: 12px 12px 12px;
+  border: 1px solid rgba(197, 224, 204, 0.9);
+  border-radius: 24px;
+  background:
+    radial-gradient(420px 160px at 0% 0%, rgba(14, 124, 102, 0.08), transparent 70%),
+    linear-gradient(180deg, #f7fbf8 0%, #f3f7f5 100%);
+  box-shadow: 0 18px 40px rgba(23, 32, 51, 0.05);
+  overflow: hidden;
+}
+
+.ledger-intro {
+  padding: 14px 16px 10px;
+  align-items: center;
+}
+
+.ledger-intro h2 {
+  color: #122033;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+.ledger-intro p {
+  color: #4b6358;
+  font-size: 12px;
+}
+
+.ledger-view-switch {
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: inset 0 0 0 1px rgba(18, 32, 51, 0.08);
+}
+
+.ledger-view-switch-thumb {
+  background: #0e7c66;
+}
+
+.ledger-view-switch.is-all .ledger-view-switch-thumb {
+  background: #122033;
+}
+
+.ledger-filter {
+  color: #4b5d73;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.ledger-filter input,
+.ledger-filter select {
+  min-height: 38px;
+  border: 1px solid rgba(18, 32, 51, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.88);
+  color: #122033;
+  letter-spacing: 0;
+  text-transform: none;
+  box-shadow: 0 8px 18px rgba(18, 32, 51, 0.04);
+}
+
+.ledger-wrap {
+  margin: 0 12px 12px;
+  border: 1px solid rgba(18, 32, 51, 0.06);
+  border-radius: 16px;
+  background: rgba(255, 255, 255, 0.92);
+  border-top: 1px solid rgba(18, 32, 51, 0.06);
+}
+
+.ledger-table th {
+  background: #122033;
+  color: #f4fffb;
+  font-size: 10px;
+  letter-spacing: 0.06em;
+}
+
+.ledger-table th,
+.ledger-table td {
+  border-color: rgba(18, 32, 51, 0.05);
+  height: 38px;
+}
+
+.ledger-table tbody tr.is-bank-active td,
+.ledger-table tbody tr.is-bank-active:hover td {
+  background: #f3fbf6;
+  color: #14532d;
+}
+
+.ledger-table tbody tr.is-bank-inactive td,
+.ledger-table tbody tr.is-bank-inactive:hover td {
+  background: #fff7f7;
+  color: #7f1d1d;
+}
+
+.ledger-table tbody tr.is-bank-active td.ledger-activity,
+.ledger-table tbody tr.is-bank-active:hover td.ledger-activity {
+  background: #0e7c66;
+  color: #f4fffb;
+}
+
+.ledger-table tbody tr.is-bank-inactive td.ledger-activity,
+.ledger-table tbody tr.is-bank-inactive:hover td.ledger-activity {
+  background: #be123c;
+  color: #fff1f2;
+}
+
+.ledger-table tbody tr.ledger-row:hover td {
+  box-shadow: inset 0 0 0 999px rgba(14, 124, 102, 0.05);
+}
+
+.ledger-table tr.ledger-total td {
+  border-top: 0;
+}
+
+.ledger-table tr.ledger-total .ledger-total-label,
+.ledger-table tr.ledger-total .ledger-total-count {
+  background: #122033;
+  color: #f4fffb;
+}
+
+.ledger-table tr.ledger-total .ledger-open,
+.ledger-table tr.ledger-total .ledger-close,
+.ledger-table tr.ledger-total .ledger-deposit {
+  background: #e7f6ec;
+  color: #14532d;
+}
+
+.ledger-table tr.ledger-total .ledger-limit,
+.ledger-table tr.ledger-total .ledger-withdraw {
+  background: #fde8e8;
+  color: #7f1d1d;
+}
+
+.ledger-table tr.ledger-total .ledger-later {
+  background: #fff8e8;
+  color: #122033;
+}
+
+.ledger-empty {
+  background: transparent;
+  color: #5b7166;
+}
+
+@media (max-width: 1023px) {
+  .ledger {
+    margin: 10px;
+    border-radius: 18px;
+  }
+
+  .ledger-intro {
+    padding: 12px;
+  }
+
+  .ledger-wrap {
+    margin: 0 10px 10px;
+  }
+
+  .ledger-view-switch {
+    width: 100%;
+  }
+
+  .ledger-filter,
+  .ledger-search {
+    flex: 0 0 auto;
+    flex-basis: auto;
+  }
+}
