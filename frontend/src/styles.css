@@ -5227,3 +5227,315 @@ button.stats-net.selected {
     width: min(100%, 420px);
   }
 }
+
+/* Sheet writing surface. Visual refresh only; data, filters, and actions stay the same. */
+.pipeline {
+  gap: 14px;
+  margin: 12px 12px 0;
+  padding: 14px;
+  border: 1px solid rgba(197, 224, 204, 0.9);
+  border-radius: 24px;
+  background:
+    radial-gradient(420px 160px at 0% 0%, rgba(14, 124, 102, 0.08), transparent 70%),
+    linear-gradient(180deg, #f7fbf8 0%, #f3f7f5 100%);
+  box-shadow: 0 18px 40px rgba(23, 32, 51, 0.05);
+}
+
+.pipeline-bar {
+  min-height: 48px;
+  padding: 4px 2px 2px;
+}
+
+.pipeline-bar p {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #122033;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.pipeline-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #0e7c66;
+  box-shadow: 0 0 0 4px rgba(14, 124, 102, 0.14);
+}
+
+.pipeline-sheet {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 3px 3px 12px;
+  border: 1px solid rgba(18, 32, 51, 0.08);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.82);
+  box-shadow: 0 8px 18px rgba(18, 32, 51, 0.04);
+  backdrop-filter: blur(10px);
+}
+
+.pipeline-sheet select {
+  min-width: 260px;
+  height: 34px;
+  background-color: #122033;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+}
+
+.pipeline-type {
+  padding: 3px;
+  border: 1px solid rgba(18, 32, 51, 0.08);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 8px 18px rgba(18, 32, 51, 0.04);
+  backdrop-filter: blur(10px);
+}
+
+.pipeline-type button {
+  height: 32px;
+  color: #4b5d73;
+  letter-spacing: 0.06em;
+}
+
+.pipeline-type button.is-selected {
+  background: #0e7c66;
+  color: #f4fffb;
+  box-shadow: 0 8px 16px rgba(14, 124, 102, 0.22);
+}
+
+.pipeline-card {
+  position: relative;
+  overflow: hidden;
+  padding: 16px 16px 14px;
+  border: 1px solid rgba(18, 32, 51, 0.06);
+  border-radius: 20px;
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 14px 30px rgba(18, 32, 51, 0.05);
+}
+
+.pipeline-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 3px;
+  background: #65a30d;
+}
+
+.pipeline-card.is-received,
+.pipeline-card.is-pending,
+.pipeline-card.is-written {
+  box-shadow: 0 14px 30px rgba(18, 32, 51, 0.05);
+}
+
+.pipeline-card.is-pending::before { background: linear-gradient(90deg, #d97706, #f59e0b); }
+.pipeline-card.is-written::before { background: linear-gradient(90deg, #0f766e, #14b8a6); }
+.pipeline-card.is-received::before { background: linear-gradient(90deg, #3f6212, #84cc16); }
+
+.pipeline-card:hover {
+  transform: none;
+  box-shadow: 0 16px 34px rgba(18, 32, 51, 0.07);
+}
+
+.pipeline-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pipeline-stage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9px;
+  background: #eef6f1;
+  color: #0e7c66;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+}
+
+.pipeline-card.is-pending .pipeline-stage {
+  background: #fff7ed;
+  color: #b45309;
+}
+
+.pipeline-card.is-written .pipeline-stage {
+  background: #f0fdfa;
+  color: #0f766e;
+}
+
+.pipeline-card h3 {
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #122033;
+}
+
+.pipeline-card header strong {
+  font-size: 22px;
+  font-weight: 760;
+  letter-spacing: -0.05em;
+  color: #122033;
+}
+
+.pipeline-card header strong span {
+  color: #7b8b9c;
+  font-size: 12px;
+}
+
+.pipeline-card p {
+  margin-top: 8px;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.pipeline-meter {
+  height: 6px;
+  margin-top: 12px;
+  background: #e8eef2;
+}
+
+.pipeline-card.is-received .pipeline-meter > span {
+  background: linear-gradient(90deg, #3f6212, #84cc16);
+}
+
+.pipeline-card.is-pending .pipeline-meter > span {
+  background: linear-gradient(90deg, #b45309, #f59e0b);
+}
+
+.pipeline-card.is-written .pipeline-meter > span {
+  background: linear-gradient(90deg, #0f766e, #2dd4bf);
+}
+
+.pipeline-note {
+  margin-top: 10px;
+  padding: 5px 10px;
+  border: 1px solid #e4eee8;
+  background: #f7fbf8;
+  color: #4b6358;
+}
+
+.pipeline-empty {
+  margin-top: 14px;
+  padding: 22px 12px;
+  border: 1px dashed #d5e3da;
+  border-radius: 14px;
+  background: #f8fbf9;
+  color: #6b7c8d;
+  text-align: center;
+}
+
+.pipeline-card ul {
+  margin-top: 12px;
+  max-height: 280px;
+  padding-right: 4px;
+}
+
+.pipeline-card li {
+  margin-top: 6px;
+  padding: 9px 10px;
+  border: 1px solid #e7eef2;
+  border-radius: 12px;
+  background: #fbfcfd;
+  gap: 8px;
+}
+
+.pipeline-card li:hover {
+  background: #f4f8f6;
+  border-color: #d5e4db;
+}
+
+.pipeline-time {
+  display: inline-flex;
+  justify-content: center;
+  padding: 3px 0;
+  border-radius: 8px;
+  background: #eef3f6;
+  color: #526274;
+  font-size: 11px;
+  font-weight: 750;
+}
+
+.pipeline-id {
+  color: #1f3348;
+  font-weight: 700;
+}
+
+.pipeline-name {
+  color: #334155;
+}
+
+.pipeline-amount {
+  color: #122033;
+  font-weight: 800;
+}
+
+.pipeline-card li em {
+  padding: 4px 8px;
+  letter-spacing: 0.06em;
+}
+
+.pipeline-card li.is-waiting {
+  background: #f3fbf5;
+  border-color: #b7dfc0;
+}
+
+.pipeline-card li.is-fresh {
+  background: #f3f8ff;
+  border-color: #b9d4f5;
+}
+
+.pipeline-view-all,
+.pipeline-actions button {
+  border-radius: 12px;
+  background: #122033;
+  letter-spacing: 0.02em;
+}
+
+.pipeline-view-all {
+  height: 40px;
+  margin-top: 12px;
+}
+
+.pipeline-view-all:hover,
+.pipeline-actions button:hover {
+  background: #0e7c66;
+}
+
+@media (max-width: 1023px) {
+  .pipeline {
+    padding: 12px;
+    border-radius: 18px;
+  }
+
+  .pipeline-bar {
+    align-items: stretch;
+  }
+
+  .pipeline-sheet,
+  .pipeline-type {
+    width: 100%;
+  }
+
+  .pipeline-sheet {
+    flex-wrap: wrap;
+    border-radius: 16px;
+  }
+
+  .pipeline-sheet select {
+    min-width: 0;
+    width: 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pipeline-live-dot {
+    box-shadow: none;
+  }
+}

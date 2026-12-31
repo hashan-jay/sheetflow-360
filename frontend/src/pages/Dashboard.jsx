@@ -1478,7 +1478,7 @@ function SheetPipeline({ date, live, group = "KABOOM77" }) {
   return (
     <section className="pipeline" aria-label="Sheet writing progress">
       <div className="pipeline-bar">
-        <p>Sheet writing</p>
+        <p><span className="pipeline-live-dot" aria-hidden="true" />Sheet writing</p>
         <label className="pipeline-sheet">
           Sheet
           <select value={sheetSlot} onChange={(event) => setSheetSlot(event.target.value)}>
@@ -1574,10 +1574,14 @@ function SheetPipeline({ date, live, group = "KABOOM77" }) {
 
 function PipelineColumn({ tone, title, got, total, detail, note, rows, empty, mark, freshIds, onSplit, onViewSent, showClaimedLabel = false }) {
   const share = total > 0 ? Math.min(100, Math.round((got / total) * 100)) : 0;
+  const stage = tone === "received" ? "01" : tone === "pending" ? "02" : "03";
   return (
     <article className={`pipeline-card is-${tone}`}>
       <header>
-        <h3>{title}</h3>
+        <div className="pipeline-card-title">
+          <span className="pipeline-stage">{stage}</span>
+          <h3>{title}</h3>
+        </div>
         <strong>{got.toLocaleString()}<span> / {total.toLocaleString()}</span></strong>
       </header>
       <p>{got.toLocaleString()} out of {total.toLocaleString()} transactions {detail}</p>
